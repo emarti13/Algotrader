@@ -76,3 +76,19 @@ def test_missing_token_and_files_are_explained(tmp_path, monkeypatch):
 def test_refused_token_is_explained(tmp_path):
     with pytest.raises(data.DataError, match="refused the API token"):
         data.download(["SPY"], tmp_path, token="bad", session=FakeSession([], 403))
+
+
+def test_tbill_value_grows_at_the_quoted_rate():
+    days = pd.bdate_range("2020-01-01", "2021-01-01")
+    rates = pd.Series([4.0], index=[pd.Timestamp("2019-12-31")])
+    value = data.tbill_value(rates, days)
+    # A 4% discount rate on 91-day bills compounds to about 4.16% over a 366-day year.
+    assert value.iloc[-1] / value.iloc[0] - 1 == pytest.approx(0.0418, abs=0.0005)
+
+
+def test_tbill_rate_problems_are_reported():
+    good = make_frame([100, 101, 102])
+    rates = pd.DataFrame({"rate": [4.0, 99.0]}, index=pd.to_datetime(["2020-01-01", "2020-03-01"]))
+    text = "\n".join(data.find_problems({"SPY": good, "TBILL": rates}))
+    assert "TBILL: has rates out of range" in text
+    assert "60-day gap" in text

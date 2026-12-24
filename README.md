@@ -1,6 +1,6 @@
 # Algotrader
 
-Tests simple monthly rules on ETFs before any money is involved. It places no trades. The first two
+Tests simple rules on ETFs before any money is involved. It places no trades. The first two
 rules use SPY, EFA, IEF, VNQ and GSG.
 
 | Rule | What it holds | Result |
@@ -8,6 +8,16 @@ rules use SPY, EFA, IEF, VNQ and GSG.
 | `trend` | 20% in each ETF whose month-end price is above its 10-month average, the rest in cash | [Failed](results/trend.md) |
 | `strongest` | A third in each of the three ETFs with the best 12-month return, or cash in place of any that lost money | [Failed](results/strongest.md) |
 | `trend-wide` | The `trend` rule with a fifteenth in each of 15 markets, listed in `config.py` | [Failed](results/trend-wide.md) |
+| `dip` | SPY after its 2-day RSI falls below 10 while above its 200-day average, sold once above its 5-day average | Not run yet |
+| `month-turn` | SPY for the last trading day of each month and the first three of the next | Not run yet |
+| `winter` | SPY from November to April | Not run yet |
+| `calm` | SPY, with a smaller share after volatile months (15% yearly volatility target, no borrowing) | Not run yet |
+| `dual-momentum` | SPY or EFA, whichever rose more over 12 months, or bonds (AGG) while SPY trails cash | Not run yet |
+| `sectors` | The `strongest` rule on nine US sector ETFs | Not run yet |
+| `balanced` | The first five ETFs, with bigger shares for the calmer ones over the past 12 months | Not run yet |
+
+The last seven are one batch. Their rules and settings were committed before any of them was run on
+real prices, and each is judged against every version of all ten rules.
 
 ## Run it
 
@@ -15,8 +25,8 @@ rules use SPY, EFA, IEF, VNQ and GSG.
 python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 export TIINGO_API_KEY=...      # free account at tiingo.com
-algotrader download --rule trend-wide   # saves prices to data/ and checks them
-algotrader backtest --rule trend-wide   # writes results/trend-wide.md
+algotrader download   # saves prices for the batch of seven to data/ and checks them
+algotrader backtest   # writes a report per rule to results/, or name some with --rule trend dip
 pytest
 ```
 
@@ -25,9 +35,10 @@ commit an API key.
 
 ## How the test works
 
-- A decision uses prices up to the last day of a month and trades at the next trading day's close.
+- A decision uses prices up to one day and trades at the next trading day's close.
 - Every ETF trade costs 0.05% of its value, and 0.20% in the cost check.
-- Uninvested money earns the return of BIL, a Treasury bill ETF, and nothing before BIL existed.
+- Uninvested money earns the return of BIL, a Treasury bill ETF, and nothing before BIL existed. The
+  batch uses the Federal Reserve's 3-month Treasury bill rate instead, which reaches back to 1993.
 - The benchmark holds the same ETFs equally, rebalanced monthly with the same costs.
 - The pass marks are in `src/algotrader/config.py`. They were set before the first real run and
   must not be loosened afterwards.

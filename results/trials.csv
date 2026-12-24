@@ -1,4 +1,4 @@
-rule,lookback,sharpe
+rule,setting,sharpe
 trend,6,0.3997018320872554
 trend,7,0.4540681962325087
 trend,8,0.37630453869438923

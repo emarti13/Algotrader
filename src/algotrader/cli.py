@@ -9,8 +9,8 @@ from pathlib import Path
 import pandas as pd
 
 from . import data
-from .evaluate import Evaluation, evaluate
-from .strategy import RULES, Rule
+from .evaluate import Evaluation, evaluate, merge_trials, try_versions
+from .strategy import BATCH, RULES, Rule
 
 
 def report(rule: Rule, result: Evaluation, fingerprint: str) -> str:
@@ -35,15 +35,15 @@ def report(rule: Rule, result: Evaluation, fingerprint: str) -> str:
         f"| {r.sharpe:.2f} |"
         for name, r in result.summary.iterrows()
     ]
-    lines += ["", "| Months looked back | Sharpe |", "| --- | --- |"]
-    lines += [f"| {months} | {value:.2f} |" for months, value in result.nearby.items()]
+    lines += ["", f"| {rule.setting_name} | Sharpe |", "| --- | --- |"]
+    lines += [f"| {setting} | {value:.2f} |" for setting, value in result.nearby.items()]
     return "\n".join(lines) + "\n"
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="algotrader")
     parser.add_argument("command", choices=["download", "check", "backtest"])
-    parser.add_argument("--rule", choices=list(RULES), default="trend-wide")
+    parser.add_argument("--rule", nargs="+", choices=list(RULES), default=list(BATCH))
     parser.add_argument("--data", type=Path, default=Path("data"))
     parser.add_argument("--results", type=Path, default=Path("results"))
     parser.add_argument(
@@ -52,11 +52,12 @@ def main(argv: list[str] | None = None) -> int:
         help="run the backtest although the data checks found problems, once you have reviewed them",
     )
     args = parser.parse_args(argv)
-    rule = RULES[args.rule]
+    rules = [RULES[name] for name in args.rule]
+    tickers = tuple(dict.fromkeys(t for rule in rules for t in rule.tickers))
     try:
         if args.command == "download":
-            data.download(rule.tickers, args.data)
-        frames = data.load(rule.tickers, args.data)
+            data.download(tickers, args.data)
+        frames = data.load(tickers, args.data)
     except data.DataError as error:
         print(error, file=sys.stderr)
         return 2
@@ -74,12 +75,17 @@ def main(argv: list[str] | None = None) -> int:
 
     args.results.mkdir(parents=True, exist_ok=True)
     log = args.results / "trials.csv"
-    earlier = pd.read_csv(log) if log.exists() else None
-    result = evaluate(data.adjusted_closes(frames), rule, earlier_trials=earlier)
-    result.trials.to_csv(log, index=False)
-    text = report(rule, result, data.fingerprint(rule.tickers, args.data))
-    (args.results / f"{rule.name}.md").write_text(text)
-    print(text)
+    trials = pd.read_csv(log) if log.exists() else None
+    prices = data.adjusted_closes(frames)
+    # Count every version in the batch first, so the order of the rules makes no difference.
+    for rule in rules:
+        trials = merge_trials(trials, try_versions(prices, rule))
+    trials.to_csv(log, index=False)
+    for rule in rules:
+        result = evaluate(prices, rule, earlier_trials=trials)
+        text = report(rule, result, data.fingerprint(rule.tickers, args.data))
+        (args.results / f"{rule.name}.md").write_text(text)
+        print(text)
     return 0
 
 

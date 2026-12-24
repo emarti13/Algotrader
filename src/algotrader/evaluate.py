@@ -11,8 +11,6 @@ from . import metrics
 from .backtest import simulate, simulate_many
 from .config import (
     BASE_COST,
-    CASH,
-    NEARBY_LOOKBACKS,
     PASS_MARKS,
     STRESS_COST,
     PassMarks,
@@ -86,6 +84,35 @@ def random_entry_sharpes(
     return metrics.sharpe(daily - cash_returns)
 
 
+def _versions(prices: pd.DataFrame, rule: Rule) -> dict[int, pd.DataFrame]:
+    """Holdings for the rule and its nearby settings, all starting on the first shared day."""
+    tables = {n: rule.weights(prices[list(rule.assets)], n, prices[rule.cash]) for n in rule.nearby}
+    start = max(table.dropna().index[0] for table in tables.values())
+    return {n: table.loc[start:] for n, table in tables.items()}
+
+
+def _as_trials(rule: Rule, sharpes: pd.Series) -> pd.DataFrame:
+    return pd.DataFrame({"rule": rule.name, "setting": sharpes.index, "sharpe": sharpes.values})
+
+
+def merge_trials(earlier: pd.DataFrame | None, new: pd.DataFrame) -> pd.DataFrame:
+    if earlier is None or not len(earlier):
+        return new
+    return pd.concat([earlier, new]).drop_duplicates(
+        ["rule", "setting"], keep="last", ignore_index=True
+    )
+
+
+def try_versions(prices: pd.DataFrame, rule: Rule) -> pd.DataFrame:
+    """Sharpe ratio of every version, so a batch can be judged against all of its versions."""
+    sharpes = {}
+    for setting, weights in _versions(prices, rule).items():
+        returns = simulate(prices, prices[rule.cash], weights, BASE_COST)
+        cash = prices[rule.cash].pct_change().reindex(returns.index).fillna(0.0)
+        sharpes[setting] = float(metrics.sharpe((returns - cash).to_numpy()))
+    return _as_trials(rule, pd.Series(sharpes))
+
+
 def evaluate(
     prices: pd.DataFrame,
     rule: Rule,
@@ -94,21 +121,18 @@ def evaluate(
     earlier_trials: pd.DataFrame | None = None,
 ) -> Evaluation:
     assets = list(rule.assets)
-    versions = {n: rule.weights(prices[assets], n) for n in NEARBY_LOOKBACKS}
-    # Every version starts on the same day, once the longest average has enough history.
-    start = versions[max(NEARBY_LOOKBACKS)].dropna().index[0]
-    versions = {n: w.loc[start:] for n, w in versions.items()}
-    weights = versions[rule.lookback]
+    versions = _versions(prices, rule)
+    weights = versions[rule.setting]
 
     hold_all = pd.DataFrame(1 / len(assets), index=weights.index, columns=assets)
-    spy_only = hold_all[["SPY"]] * 0 + 1.0
+    spy_only = pd.DataFrame({"SPY": 1.0}, index=weights.index)
 
     def run(weights: pd.DataFrame, cost: float) -> pd.Series:
-        return simulate(prices, prices[CASH], weights, cost)
+        return simulate(prices, prices[rule.cash], weights, cost)
 
     main = run(weights, BASE_COST)
     benchmark = run(hold_all, BASE_COST)
-    cash = prices[CASH].pct_change().reindex(main.index).fillna(0.0)
+    cash = prices[rule.cash].pct_change().reindex(main.index).fillna(0.0)
     results = {
         rule.title: main,
         "Benchmark (hold every ETF)": benchmark,
@@ -122,11 +146,7 @@ def evaluate(
     nearby = pd.Series(
         {n: float(metrics.sharpe((r - cash).to_numpy())) for n, r in nearby_returns.items()}
     )
-    trials = pd.DataFrame({"rule": rule.name, "lookback": nearby.index, "sharpe": nearby.values})
-    if earlier_trials is not None and len(earlier_trials):
-        trials = pd.concat([earlier_trials, trials]).drop_duplicates(
-            ["rule", "lookback"], keep="last", ignore_index=True
-        )
+    trials = merge_trials(earlier_trials, _as_trials(rule, nearby))
 
     def beats(name: str, bench: str) -> bool:
         return summary.loc[name, "sharpe"] > summary.loc[bench, "sharpe"]

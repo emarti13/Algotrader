@@ -7,6 +7,9 @@ from dataclasses import dataclass
 
 ASSETS = ("SPY", "EFA", "IEF", "VNQ", "GSG")
 CASH = "BIL"  # 1-3 month Treasury bill ETF, used as the return on uninvested money
+# Three-month Treasury bill rates from the Federal Reserve, for tests that start before BIL did.
+TBILL = "TBILL"
+SECTORS = ("XLB", "XLE", "XLF", "XLI", "XLK", "XLP", "XLU", "XLV", "XLY")
 
 # Chosen for variety and for having prices since July 2006, not for past returns.
 WIDE_ASSETS = (
