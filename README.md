@@ -15,7 +15,7 @@ rules use SPY, EFA, IEF, VNQ and GSG.
 | `dual-momentum` | SPY or EFA, whichever rose more over 12 months, or bonds (AGG) while SPY trails cash | [Failed](results/dual-momentum.md) |
 | `sectors` | The `strongest` rule on nine US sector ETFs | [Failed](results/sectors.md) |
 | `balanced` | The first five ETFs, with bigger shares for the calmer ones over the past 12 months | [Failed](results/balanced.md) |
-| `bitcoin` | Bitcoin while its month-end price is above its 10-month average, else cash | Not run yet |
+| `bitcoin` | Bitcoin while its month-end price is above its 10-month average, else cash | [Failed](results/bitcoin.md) |
 
 The seven from `dip` to `balanced` are one batch. Their rules and settings were committed before any of them was run on
 real prices, and each is judged against every version tried up to then.
