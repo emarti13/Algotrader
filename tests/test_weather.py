@@ -55,14 +55,16 @@ def test_only_a_market_that_ignores_forecasts_passes(tmp_path, edge):
     assert result["pass"] is edge
 
 
-def test_only_published_forecasts_are_used():
+@pytest.mark.parametrize("stamp", [0, 1])
+def test_only_published_forecasts_are_used(stamp):
     day = pd.Timestamp("2026-07-04", tz="UTC")
     runs = pd.date_range(day - pd.Timedelta(days=1), day + pd.Timedelta(hours=18), freq="6h")
+    runs += pd.Timedelta(hours=stamp)
     forecasts = pd.DataFrame({"run": runs, "day": day, "txn": 80.0, "xnd": 2.0, "station": "KNYC"})
     highs = pd.DataFrame({"station": ["KNYC"], "day": [day], "actual": [81]})
     lined = weather.line_up(forecasts, highs)
     assert len(lined) == len(weather.DECISIONS)
-    assert (lined["decided"] - lined["run"] == pd.Timedelta(hours=weather.RUN_AGE)).all()
+    assert (lined["decided"] - lined["run"] == pd.Timedelta(hours=3 - stamp)).all()
 
 
 def test_ranges_cover_every_temperature_once():

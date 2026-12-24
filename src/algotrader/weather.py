@@ -36,10 +36,12 @@ TEST_START = pd.Timestamp("2026-07-01", tz="UTC")
 TEST_MIDDLE = pd.Timestamp("2026-09-27", tz="UTC")
 END = pd.Timestamp("2026-12-24", tz="UTC")
 
-# Hours from the start of the contract's day (UTC) to each decision, and to the forecast run it uses.
-# Runs appear an hour or two after their stamp, so three hours leaves a margin.
+# Hours from the start of the contract's day (UTC) to each decision. Each uses the newest forecast
+# run stamped at least RUN_AGE hours earlier, since runs appear an hour or two after their stamp.
+# Older runs are stamped 01, 07, 13 and 19 UTC, and recent ones 00, 06, 12 and 18 UTC.
 DECISIONS = {"afternoon before": -3, "evening before": 3, "overnight": 9, "morning": 15}
-RUN_AGE = 3
+RUN_AGE = 2
+OLDEST_RUN = 6
 ARCHIVE = "https://mesonet.agron.iastate.edu"
 
 
@@ -104,25 +106,27 @@ def _fetch(path: str, **params) -> requests.Response:
         time.sleep(3 + 10 * attempt)
         try:
             reply = requests.get(ARCHIVE + path, params=params, timeout=90)
-        except requests.RequestException:
+        except requests.RequestException as error:
+            print("Forecast archive:", type(error).__name__, flush=True)
             continue
         if reply.ok:
             return reply
         if reply.status_code != 429 and reply.status_code < 500:
             reply.raise_for_status()
+        print("Forecast archive: status", reply.status_code, flush=True)
     raise RuntimeError(f"No answer from {ARCHIVE + path} {params}")
 
 
 def download_forecasts(station: str) -> pd.DataFrame:
     """The forecast high and its uncertainty for every run. The day's high is stamped 00 UTC."""
     parts = []
-    for month in pd.date_range(FORECAST_START, END, freq="MS"):
+    for month in pd.date_range(FORECAST_START, END, freq="6MS"):
         text = _fetch(
             "/cgi-bin/request/mos.py",
             station=station,
             model="NBS",
             sts=f"{month - pd.Timedelta(days=2):%Y-%m-%dT%H:%MZ}",
-            ets=f"{month + pd.offsets.MonthBegin(1):%Y-%m-%dT%H:%MZ}",
+            ets=f"{month + pd.offsets.MonthBegin(6):%Y-%m-%dT%H:%MZ}",
             format="csv",
         ).text
         table = pd.read_csv(io.StringIO(text), low_memory=False)
@@ -182,8 +186,9 @@ def line_up(forecasts: pd.DataFrame, highs: pd.DataFrame) -> pd.DataFrame:
     """One row per station, day and decision, with the forecast already published by then."""
     parts = []
     for name, hours in DECISIONS.items():
-        run = forecasts["day"] + pd.Timedelta(hours=hours - RUN_AGE)
-        part = forecasts[forecasts["run"] == run]
+        age = forecasts["day"] + pd.Timedelta(hours=hours) - forecasts["run"]
+        usable = (age >= pd.Timedelta(hours=RUN_AGE)) & (age <= pd.Timedelta(hours=OLDEST_RUN))
+        part = forecasts[usable].sort_values("run").drop_duplicates(["station", "day"], keep="last")
         parts.append(part.assign(decision=name, decided=part["day"] + pd.Timedelta(hours=hours)))
     return pd.concat(parts).merge(highs, on=["station", "day"], how="left")
 
