@@ -8,6 +8,7 @@ stay in the Modal volume and never enter this repository.
 """
 
 import os
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import modal
@@ -34,7 +35,15 @@ options = {"volumes": {str(DATA): volume}, "restrict_modal_access": True}
 def download():
     from algotrader import kalshi
 
-    kalshi.download(DATA)
+    with ThreadPoolExecutor(2) as pool:  # each source has its own speed limit
+        jobs = [
+            pool.submit(kalshi.download, DATA),
+            pool.submit(
+                kalshi.download_bitcoin, DATA / "bitcoin", os.environ["TIINGO_API_KEY"].strip()
+            ),
+        ]
+    for job in jobs:
+        job.result()
 
 
 @app.function(timeout=1200, memory=4096, **options)

@@ -129,3 +129,13 @@ def test_bitcoin_download_keeps_clear_of_the_paper_bot():
         for at in ("2026-12-28 10:00", "2026-12-28 12:20", "2026-12-28 13:00", "2026-12-26 10:00")
     }
     assert list(needs.values()) == [True, True, False, False]
+
+
+def test_batches_stay_within_the_limit_and_lose_nothing():
+    opened = np.repeat(np.arange(200) * 3600, 3)
+    markets = pd.DataFrame({"open": opened, "close": opened + 3600, "strike": range(600)})
+    groups = kalshi.batches(markets)
+    assert sum(map(len, groups)) == 600
+    assert max(len(g) for g in groups) > 15
+    for g in groups:
+        assert len(g) * ((g["close"].max() - g["open"].min()) / 60 + 1) <= 10_000

@@ -37,14 +37,14 @@ MIN_FILLS = 300
 
 
 class Kalshi:
-    """Read-only client, kept to about eight requests a second."""
+    """Read-only client. Kalshi allows about five requests a second without a login."""
 
-    def __init__(self, per_second: float = 8):
+    def __init__(self, per_second: float = 4):
         self.gap, self.next, self.lock = 1 / per_second, 0.0, threading.Lock()
         self.session = requests.Session()
 
     def get(self, path: str, **params) -> dict:
-        for attempt in range(8):
+        for attempt in range(12):
             with self.lock:
                 wait = self.next - time.monotonic()
                 self.next = max(self.next, time.monotonic()) + self.gap
@@ -52,10 +52,10 @@ class Kalshi:
             try:
                 reply = self.session.get(API + path, params=params, timeout=30)
             except requests.RequestException:
-                time.sleep(2**attempt)
+                time.sleep(min(2**attempt, 60))
                 continue
             if reply.status_code == 429 or reply.status_code >= 500:
-                time.sleep(2**attempt)
+                time.sleep(min(2**attempt, 60))
                 continue
             reply.raise_for_status()
             return reply.json()
@@ -126,19 +126,48 @@ def candle_rows(ticker: str, candles: list[dict]) -> list[tuple]:
     ]
 
 
+def batches(markets: pd.DataFrame, limit: int = 10_000) -> list[pd.DataFrame]:
+    """Split so that contracts times minutes covered stays within Kalshi's limit per request."""
+    markets = markets.sort_values(["close", "strike"])
+    groups, first = [], 0
+    for i in range(1, len(markets) + 1):
+        minutes = (
+            markets["close"].iloc[min(i, len(markets) - 1)] - markets["open"].iloc[first]
+        ) / 60
+        count = i - first
+        if i == len(markets) or (count + 1) * (minutes + 1) > limit or count == 100:
+            groups.append(markets.iloc[first:i])
+            first = i
+    return groups
+
+
 def download_quotes(api: Kalshi, markets: pd.DataFrame) -> pd.DataFrame:
     def one(market) -> list[tuple]:
-        where = "/historical" if market.historical else f"/series/{market.series}"
         reply = api.get(
-            f"{where}/markets/{market.ticker}/candlesticks",
+            f"/historical/markets/{market.ticker}/candlesticks",
             start_ts=market.open,
             end_ts=market.close,
             period_interval=1,
         )
         return candle_rows(market.ticker, reply["candlesticks"])
 
-    with ThreadPoolExecutor(6) as pool:
-        rows = [row for part in pool.map(one, markets.itertuples()) for row in part]
+    def many(group: pd.DataFrame) -> list[tuple]:
+        reply = api.get(
+            "/markets/candlesticks",
+            market_tickers=",".join(group["ticker"]),
+            start_ts=int(group["open"].min()),
+            end_ts=int(group["close"].max()),
+            period_interval=1,
+        )
+        return [
+            r for m in reply["markets"] for r in candle_rows(m["market_ticker"], m["candlesticks"])
+        ]
+
+    old = markets["historical"].astype(bool)
+    with ThreadPoolExecutor(4) as pool:
+        parts = list(pool.map(one, markets[old].itertuples()))
+        parts += list(pool.map(many, batches(markets[~old]))) if (~old).any() else []
+    rows = [row for part in parts for row in part]
     return pd.DataFrame(rows, columns=["ticker", "time", "bid", "ask", "low", "high"])
 
 
@@ -196,19 +225,17 @@ def download_bitcoin(folder: Path, key: str) -> None:
 def download(folder: Path) -> None:
     folder.mkdir(parents=True, exist_ok=True)
     api = Kalshi()
-    quarter = list_markets(api, "KXBTC15M")
-    hourly = nearest_strikes(list_markets(api, "KXBTCD"), quarter)
-    markets = pd.concat([quarter, hourly], ignore_index=True)
-    markets.to_pickle(folder / "markets.pkl")
-    print(markets.groupby("series").size().to_dict(), flush=True)
-    for month, group in markets.groupby(
-        pd.to_datetime(markets["close"], unit="s").dt.strftime("%Y-%m")
-    ):
-        path = folder / f"quotes-{month}.pkl"
+    if not (folder / "markets.pkl").exists():
+        quarter = list_markets(api, "KXBTC15M")
+        hourly = nearest_strikes(list_markets(api, "KXBTCD"), quarter)
+        pd.concat([quarter, hourly], ignore_index=True).to_pickle(folder / "markets.pkl")
+    markets = pd.read_pickle(folder / "markets.pkl")
+    week = pd.to_datetime(markets["close"], unit="s").dt.strftime("%G-%V")
+    for name, group in markets.groupby(week):
+        path = folder / f"quotes-{name}.pkl"
         if not path.exists():  # an interrupted download carries on from here
             download_quotes(api, group).to_pickle(path)
             print(path.name, "saved", flush=True)
-    download_bitcoin(folder / "bitcoin", os.environ["TIINGO_API_KEY"].strip())
 
 
 # --- the formula --------------------------------------------------------------------------------
