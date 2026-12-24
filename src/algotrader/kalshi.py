@@ -312,6 +312,12 @@ def fit_logistic(x: np.ndarray, yes: np.ndarray) -> np.ndarray:
     return weights
 
 
+def blend(table: pd.DataFrame, formula: np.ndarray, early: np.ndarray):
+    """Weights of a constant, the market price and the formula, fitted on the early rows."""
+    x = np.column_stack([np.ones(len(table)), _logit(table["mid"].to_numpy()), _logit(formula)])
+    return x, fit_logistic(x[early], table["yes"].to_numpy(dtype=bool)[early])
+
+
 def add_forecasts(table: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     """Fit on the early period: one volatility scale, then a mix of formula and market price."""
     early = (table["day"] < TEST_START).to_numpy()
@@ -320,8 +326,7 @@ def add_forecasts(table: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     losses = [log_loss(normal_cdf(z[early] / s), yes[early]).mean() for s in scales]
     scale = float(scales[int(np.argmin(losses))])
     formula = normal_cdf(z / scale)
-    x = np.column_stack([np.ones(len(z)), _logit(table["mid"].to_numpy()), _logit(formula)])
-    weights = fit_logistic(x[early], yes[early])
+    x, weights = blend(table, formula, early)
     mix = 1 / (1 + np.exp(-x @ weights))
     fitted = {"scale": scale, "constant": weights[0], "market": weights[1], "formula": weights[2]}
     return table.assign(formula=formula, mix=mix), fitted
@@ -371,9 +376,11 @@ def t_stat(daily: pd.Series) -> float:
     return float(daily.mean() / spread * np.sqrt(len(daily))) if spread > 0 else 0.0
 
 
-def judge(table: pd.DataFrame) -> dict:
+def judge(
+    table: pd.DataFrame, start: pd.Timestamp = TEST_START, middle: pd.Timestamp = TEST_MIDDLE
+) -> dict:
     """Days are the unit of evidence: minutes and contracts within a day are not independent."""
-    late = table[table["day"] >= TEST_START]
+    late = table[table["day"] >= start]
     yes = late["yes"].to_numpy(dtype=bool)
     loss = pd.DataFrame(
         {name: log_loss(late[name].to_numpy(), yes) for name in ("mid", "formula", "mix")}
@@ -391,7 +398,7 @@ def judge(table: pd.DataFrame) -> dict:
     for style in ("taker", "maker", "maker-touch"):
         trades = simulate(late, style)
         per_day = trades.groupby("day")["profit"].sum().reindex(daily.index, fill_value=0.0)
-        first = trades["day"] < TEST_MIDDLE
+        first = trades["day"] < middle
         halves = [float(trades.loc[part, "profit"].sum()) for part in (first, ~first)]
         result = {
             "fills": len(trades),
