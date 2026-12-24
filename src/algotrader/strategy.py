@@ -11,6 +11,8 @@ from dataclasses import dataclass
 
 import pandas as pd
 
+from .config import ASSETS, CASH, WIDE_ASSETS
+
 
 def rebalance_days(index: pd.DatetimeIndex) -> pd.DatetimeIndex:
     """First trading day of every month after the first month in the data."""
@@ -59,6 +61,11 @@ class Rule:
     lookback: int
     # True when each ETF is decided on its own, False when the ETFs compete for places.
     independent: bool
+    assets: tuple[str, ...] = ASSETS
+
+    @property
+    def tickers(self) -> tuple[str, ...]:
+        return (*self.assets, CASH)
 
 
 RULES = {
@@ -66,5 +73,13 @@ RULES = {
     for rule in (
         Rule("trend", "Trend rule", trend_weights, lookback=10, independent=True),
         Rule("strongest", "Strongest-ETFs rule", strongest_weights, lookback=12, independent=False),
+        Rule(
+            "trend-wide",
+            "Trend rule, 15 markets",
+            trend_weights,
+            lookback=10,
+            independent=True,
+            assets=WIDE_ASSETS,
+        ),
     )
 }

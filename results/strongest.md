@@ -15,7 +15,7 @@
 | Portfolio | Return a year | Volatility | Worst fall | Sharpe |
 | --- | --- | --- | --- | --- |
 | Strongest-ETFs rule | 5.9% | 12.4% | 27.4% | 0.41 |
-| Benchmark (hold all five) | 5.5% | 14.9% | 49.2% | 0.34 |
+| Benchmark (hold every ETF) | 5.5% | 14.9% | 49.2% | 0.34 |
 | SPY only | 10.7% | 19.8% | 55.2% | 0.54 |
 | Strongest-ETFs rule, 0.20% costs | 5.6% | 12.4% | 27.4% | 0.39 |
 | Benchmark, 0.20% costs | 5.4% | 14.9% | 49.3% | 0.34 |

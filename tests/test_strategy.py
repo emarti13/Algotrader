@@ -31,7 +31,8 @@ def test_signal_compares_close_with_average_including_that_close():
 
 @pytest.mark.parametrize("name", RULES)
 def test_removing_recent_days_never_changes_an_earlier_decision(prices, name):
-    prices, rule = prices[list(ASSETS)], RULES[name]
+    rule = RULES[name]
+    prices = prices[list(rule.assets)]
     full = rule.weights(prices, rule.lookback)
     for removed in range(1, 101):
         shorter = rule.weights(prices.iloc[:-removed], rule.lookback)

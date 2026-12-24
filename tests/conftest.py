@@ -2,7 +2,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from algotrader.config import TICKERS
+from algotrader.config import ASSETS, CASH, WIDE_ASSETS
+
+TICKERS = list(dict.fromkeys([*ASSETS, CASH, *WIDE_ASSETS]))
 
 
 @pytest.fixture

@@ -15,7 +15,7 @@
 | Portfolio | Return a year | Volatility | Worst fall | Sharpe |
 | --- | --- | --- | --- | --- |
 | Trend rule | 4.2% | 8.1% | 15.1% | 0.37 |
-| Benchmark (hold all five) | 5.4% | 14.9% | 49.2% | 0.33 |
+| Benchmark (hold every ETF) | 5.4% | 14.9% | 49.2% | 0.33 |
 | SPY only | 10.4% | 19.7% | 55.2% | 0.53 |
 | Trend rule, 0.20% costs | 3.9% | 8.1% | 15.2% | 0.33 |
 | Benchmark, 0.20% costs | 5.3% | 14.9% | 49.3% | 0.33 |

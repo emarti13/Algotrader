@@ -5,14 +5,17 @@ import pandas as pd
 import pytest
 
 from algotrader.cli import main
-from algotrader.config import NEARBY_LOOKBACKS, PASS_MARKS, TICKERS
+from algotrader.config import ASSETS, NEARBY_LOOKBACKS, PASS_MARKS
 from algotrader.evaluate import evaluate, random_entry_sharpes
 from algotrader.strategy import RULES, trend_signal
 
 FAST = replace(PASS_MARKS, random_runs=50)
 
 
-@pytest.mark.parametrize(("name", "start"), [("trend", "2005-01-03"), ("strongest", "2005-02-01")])
+@pytest.mark.parametrize(
+    ("name", "start"),
+    [("trend", "2005-01-03"), ("strongest", "2005-02-01"), ("trend-wide", "2005-01-03")],
+)
 def test_every_check_runs_and_the_verdict_needs_all_of_them(prices, name, start):
     rule = RULES[name]
     result = evaluate(prices, rule, FAST)
@@ -34,7 +37,7 @@ def test_earlier_trials_are_counted_once(prices):
 
 
 def test_random_runs_match_the_rule_when_it_is_always_invested(prices):
-    assets = list(TICKERS[:-1])
+    assets = list(ASSETS)
     weights = trend_signal(prices[assets], 12).dropna() * 0 + 1 / len(assets)
     cash = prices["BIL"].pct_change()
     for independent in (True, False):
@@ -44,15 +47,24 @@ def test_random_runs_match_the_rule_when_it_is_always_invested(prices):
 
 
 def test_backtest_command_writes_report_and_refuses_bad_data(prices, tmp_path):
+    rule = RULES["strongest"]
     folder = tmp_path / "data"
     folder.mkdir()
-    for ticker in TICKERS:
+    for ticker in rule.tickers:
         close = prices[ticker]
         frame = pd.DataFrame(
             {"close": close, "adjClose": close, "divCash": 0.0, "splitFactor": 1.0}
         )
         frame.to_csv(folder / f"{ticker}.csv", index_label="date")
-    args = ["backtest", "--data", str(folder), "--results", str(tmp_path / "out")]
+    args = [
+        "backtest",
+        "--rule",
+        rule.name,
+        "--data",
+        str(folder),
+        "--results",
+        str(tmp_path / "out"),
+    ]
     assert main(args) == 0
     assert "# Strongest-ETFs rule:" in (tmp_path / "out" / "strongest.md").read_text()
     assert len(pd.read_csv(tmp_path / "out" / "trials.csv")) == len(NEARBY_LOOKBACKS)

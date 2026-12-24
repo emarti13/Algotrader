@@ -10,7 +10,6 @@ import pandas as pd
 from . import metrics
 from .backtest import simulate, simulate_many
 from .config import (
-    ASSETS,
     BASE_COST,
     CASH,
     NEARBY_LOOKBACKS,
@@ -94,7 +93,7 @@ def evaluate(
     seed: int = 1,
     earlier_trials: pd.DataFrame | None = None,
 ) -> Evaluation:
-    assets = list(ASSETS)
+    assets = list(rule.assets)
     versions = {n: rule.weights(prices[assets], n) for n in NEARBY_LOOKBACKS}
     # Every version starts on the same day, once the longest average has enough history.
     start = versions[max(NEARBY_LOOKBACKS)].dropna().index[0]
@@ -112,7 +111,7 @@ def evaluate(
     cash = prices[CASH].pct_change().reindex(main.index).fillna(0.0)
     results = {
         rule.title: main,
-        "Benchmark (hold all five)": benchmark,
+        "Benchmark (hold every ETF)": benchmark,
         "SPY only": run(spy_only, BASE_COST),
         f"{rule.title}, 0.20% costs": run(weights, STRESS_COST),
         "Benchmark, 0.20% costs": run(hold_all, STRESS_COST),

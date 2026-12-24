@@ -7,7 +7,15 @@ from dataclasses import dataclass
 
 ASSETS = ("SPY", "EFA", "IEF", "VNQ", "GSG")
 CASH = "BIL"  # 1-3 month Treasury bill ETF, used as the return on uninvested money
-TICKERS = (*ASSETS, CASH)
+
+# Chosen for variety and for having prices since July 2006, not for past returns.
+WIDE_ASSETS = (
+    *("SPY", "IWM", "EFA", "EEM", "EWJ"),  # stocks: US large, US small, foreign, emerging, Japan
+    "VNQ",  # US real estate
+    *("IEF", "TLT", "LQD", "TIP"),  # bonds: 7-10 year and 20+ year Treasury, corporate, inflation
+    *("GLD", "SLV", "USO", "GSG"),  # gold, silver, oil, broad commodities
+    "FXE",  # euro
+)
 
 NEARBY_LOOKBACKS = (6, 7, 8, 9, 10, 11, 12)
 

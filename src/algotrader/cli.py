@@ -9,7 +9,6 @@ from pathlib import Path
 import pandas as pd
 
 from . import data
-from .config import TICKERS
 from .evaluate import Evaluation, evaluate
 from .strategy import RULES, Rule
 
@@ -44,7 +43,7 @@ def report(rule: Rule, result: Evaluation, fingerprint: str) -> str:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="algotrader")
     parser.add_argument("command", choices=["download", "check", "backtest"])
-    parser.add_argument("--rule", choices=list(RULES), default="strongest")
+    parser.add_argument("--rule", choices=list(RULES), default="trend-wide")
     parser.add_argument("--data", type=Path, default=Path("data"))
     parser.add_argument("--results", type=Path, default=Path("results"))
     parser.add_argument(
@@ -53,10 +52,11 @@ def main(argv: list[str] | None = None) -> int:
         help="run the backtest although the data checks found problems, once you have reviewed them",
     )
     args = parser.parse_args(argv)
+    rule = RULES[args.rule]
     try:
         if args.command == "download":
-            data.download(TICKERS, args.data)
-        frames = data.load(TICKERS, args.data)
+            data.download(rule.tickers, args.data)
+        frames = data.load(rule.tickers, args.data)
     except data.DataError as error:
         print(error, file=sys.stderr)
         return 2
@@ -75,10 +75,9 @@ def main(argv: list[str] | None = None) -> int:
     args.results.mkdir(parents=True, exist_ok=True)
     log = args.results / "trials.csv"
     earlier = pd.read_csv(log) if log.exists() else None
-    rule = RULES[args.rule]
     result = evaluate(data.adjusted_closes(frames), rule, earlier_trials=earlier)
     result.trials.to_csv(log, index=False)
-    text = report(rule, result, data.fingerprint(TICKERS, args.data))
+    text = report(rule, result, data.fingerprint(rule.tickers, args.data))
     (args.results / f"{rule.name}.md").write_text(text)
     print(text)
     return 0
