@@ -62,6 +62,13 @@ commit an API key.
   prices otherwise agree with both. Its moves over 25% match known crashes and rallies, or fall in
   2011, before the test starts. The three missing days in January 2015 are the Bitstamp hack.
 
+## Kalshi Bitcoin contracts
+
+`algotrader/kalshi.py` asks whether a simple formula predicts Kalshi's 15-minute and hourly Bitcoin
+contracts better than their own prices do. It [failed](results/kalshi.md). It only reads prices and
+cannot place an order. `deploy/modal_kalshi.py` has the commands. Kalshi's API agreement limits storing
+its data to supporting your own trading there, so prices stay in a Modal volume.
+
 ## Paper trading
 
 The `combined` rule failed its backtest. It is paper traded as an exception, to collect results on
