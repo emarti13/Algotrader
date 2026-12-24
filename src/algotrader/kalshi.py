@@ -5,7 +5,6 @@ committed before the first run on real prices and must not be loosened afterward
 """
 
 import json
-import os
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
