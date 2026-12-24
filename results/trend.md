@@ -1,4 +1,4 @@
-# Phase 1 backtest: FAIL
+# Trend rule: FAIL
 
 2007-07-02 to 2026-12-23, after costs. Price data `095439f31435`.
 
@@ -20,7 +20,7 @@
 | Trend rule, 0.20% costs | 3.9% | 8.1% | 15.2% | 0.33 |
 | Benchmark, 0.20% costs | 5.3% | 14.9% | 49.3% | 0.33 |
 
-| Months in average | Sharpe |
+| Months looked back | Sharpe |
 | --- | --- |
 | 6 | 0.40 |
 | 7 | 0.45 |

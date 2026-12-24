@@ -11,11 +11,12 @@ import pandas as pd
 from . import data
 from .config import TICKERS
 from .evaluate import Evaluation, evaluate
+from .strategy import RULES, Rule
 
 
-def report(result: Evaluation, fingerprint: str) -> str:
+def report(rule: Rule, result: Evaluation, fingerprint: str) -> str:
     lines = [
-        f"# Phase 1 backtest: {'PASS' if result.passed else 'FAIL'}",
+        f"# {rule.title}: {'PASS' if result.passed else 'FAIL'}",
         "",
         f"{result.start.date()} to {result.end.date()}, after costs. Price data `{fingerprint}`.",
         "",
@@ -35,7 +36,7 @@ def report(result: Evaluation, fingerprint: str) -> str:
         f"| {r.sharpe:.2f} |"
         for name, r in result.summary.iterrows()
     ]
-    lines += ["", "| Months in average | Sharpe |", "| --- | --- |"]
+    lines += ["", "| Months looked back | Sharpe |", "| --- | --- |"]
     lines += [f"| {months} | {value:.2f} |" for months, value in result.nearby.items()]
     return "\n".join(lines) + "\n"
 
@@ -43,6 +44,7 @@ def report(result: Evaluation, fingerprint: str) -> str:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="algotrader")
     parser.add_argument("command", choices=["download", "check", "backtest"])
+    parser.add_argument("--rule", choices=list(RULES), default="strongest")
     parser.add_argument("--data", type=Path, default=Path("data"))
     parser.add_argument("--results", type=Path, default=Path("results"))
     parser.add_argument(
@@ -73,10 +75,11 @@ def main(argv: list[str] | None = None) -> int:
     args.results.mkdir(parents=True, exist_ok=True)
     log = args.results / "trials.csv"
     earlier = pd.read_csv(log) if log.exists() else None
-    result = evaluate(data.adjusted_closes(frames), earlier_trials=earlier)
+    rule = RULES[args.rule]
+    result = evaluate(data.adjusted_closes(frames), rule, earlier_trials=earlier)
     result.trials.to_csv(log, index=False)
-    text = report(result, data.fingerprint(TICKERS, args.data))
-    (args.results / "phase1.md").write_text(text)
+    text = report(rule, result, data.fingerprint(TICKERS, args.data))
+    (args.results / f"{rule.name}.md").write_text(text)
     print(text)
     return 0
 

@@ -1,4 +1,4 @@
-"""Run the rule against its pass marks."""
+"""Run a rule against the pass marks."""
 
 from __future__ import annotations
 
@@ -13,13 +13,12 @@ from .config import (
     ASSETS,
     BASE_COST,
     CASH,
-    LOOKBACK_MONTHS,
     NEARBY_LOOKBACKS,
     PASS_MARKS,
     STRESS_COST,
     PassMarks,
 )
-from .strategy import trend_signal
+from .strategy import Rule
 
 
 @dataclass
@@ -53,26 +52,36 @@ def _summarise(returns: pd.Series, cash: pd.Series) -> dict[str, float]:
 
 
 def random_entry_sharpes(
-    prices: pd.DataFrame, cash: pd.Series, signal: pd.DataFrame, cost: float, runs: int, seed: int
+    prices: pd.DataFrame,
+    cash: pd.Series,
+    weights: pd.DataFrame,
+    cost: float,
+    independent: bool,
+    runs: int,
+    seed: int,
 ) -> np.ndarray:
-    """Sharpe ratios after sliding each ETF's in/out pattern to a random point in time.
+    """Sharpe ratios after sliding the pattern of holdings to another point in time.
 
-    Each run keeps how often and how long every ETF is held, and loses only the timing.
+    Each run keeps how often and how long every ETF is held, and loses only the timing. When the
+    ETFs are decided independently, each one slides by its own random amount. Otherwise all slide
+    together, so the account is never over-invested, and every possible slide is run once.
     """
-    rng = np.random.default_rng(seed)
-    pattern = signal.to_numpy()
+    pattern = weights.to_numpy()
     months, assets = pattern.shape
-    shifts = rng.integers(0, months, size=(runs, 1, assets))
+    if independent:
+        shifts = np.random.default_rng(seed).integers(0, months, size=(runs, 1, assets))
+    else:
+        shifts = np.arange(1, months)[:, None, None]
     rows = (np.arange(months)[None, :, None] + shifts) % months
-    weights = pattern[rows, np.arange(assets)[None, None, :]] / assets
+    shifted = pattern[rows, np.arange(assets)[None, None, :]]
 
-    returns = prices[signal.columns].pct_change().loc[signal.index[0] :]
+    returns = prices[weights.columns].pct_change().loc[weights.index[0] :]
     cash_returns = cash.reindex(returns.index).to_numpy()
     daily = simulate_many(
         returns.to_numpy(),
         cash_returns,
-        returns.index.get_indexer(signal.index),
-        weights,
+        returns.index.get_indexer(weights.index),
+        shifted,
         cost,
     )
     return metrics.sharpe(daily - cash_returns)
@@ -80,51 +89,51 @@ def random_entry_sharpes(
 
 def evaluate(
     prices: pd.DataFrame,
+    rule: Rule,
     marks: PassMarks = PASS_MARKS,
     seed: int = 1,
     earlier_trials: pd.DataFrame | None = None,
 ) -> Evaluation:
     assets = list(ASSETS)
-    signals = {n: trend_signal(prices[assets], n) for n in NEARBY_LOOKBACKS}
+    versions = {n: rule.weights(prices[assets], n) for n in NEARBY_LOOKBACKS}
     # Every version starts on the same day, once the longest average has enough history.
-    start = signals[max(NEARBY_LOOKBACKS)].dropna().index[0]
-    signals = {n: s.loc[start:] for n, s in signals.items()}
-    signal = signals[LOOKBACK_MONTHS]
+    start = versions[max(NEARBY_LOOKBACKS)].dropna().index[0]
+    versions = {n: w.loc[start:] for n, w in versions.items()}
+    weights = versions[rule.lookback]
 
-    size = 1 / len(assets)
-    hold_all = pd.DataFrame(size, index=signal.index, columns=assets)
+    hold_all = pd.DataFrame(1 / len(assets), index=weights.index, columns=assets)
     spy_only = hold_all[["SPY"]] * 0 + 1.0
 
     def run(weights: pd.DataFrame, cost: float) -> pd.Series:
         return simulate(prices, prices[CASH], weights, cost)
 
-    trend = run(signal * size, BASE_COST)
+    main = run(weights, BASE_COST)
     benchmark = run(hold_all, BASE_COST)
-    cash = prices[CASH].pct_change().reindex(trend.index).fillna(0.0)
+    cash = prices[CASH].pct_change().reindex(main.index).fillna(0.0)
     results = {
-        "Trend rule": trend,
+        rule.title: main,
         "Benchmark (hold all five)": benchmark,
         "SPY only": run(spy_only, BASE_COST),
-        "Trend rule, 0.20% costs": run(signal * size, STRESS_COST),
+        f"{rule.title}, 0.20% costs": run(weights, STRESS_COST),
         "Benchmark, 0.20% costs": run(hold_all, STRESS_COST),
     }
     summary = pd.DataFrame({name: _summarise(r, cash) for name, r in results.items()}).T
 
-    nearby_returns = {n: run(s * size, BASE_COST) for n, s in signals.items()}
+    nearby_returns = {n: run(w, BASE_COST) for n, w in versions.items()}
     nearby = pd.Series(
         {n: float(metrics.sharpe((r - cash).to_numpy())) for n, r in nearby_returns.items()}
     )
-    trials = pd.DataFrame({"rule": "trend", "lookback": nearby.index, "sharpe": nearby.values})
+    trials = pd.DataFrame({"rule": rule.name, "lookback": nearby.index, "sharpe": nearby.values})
     if earlier_trials is not None and len(earlier_trials):
         trials = pd.concat([earlier_trials, trials]).drop_duplicates(
             ["rule", "lookback"], keep="last", ignore_index=True
         )
 
-    def beats(rule: str, bench: str) -> bool:
-        return summary.loc[rule, "sharpe"] > summary.loc[bench, "sharpe"]
+    def beats(name: str, bench: str) -> bool:
+        return summary.loc[name, "sharpe"] > summary.loc[bench, "sharpe"]
 
-    def fall_ok(rule: str, bench: str) -> bool:
-        fall = summary.loc[rule, "max_drawdown"]
+    def fall_ok(name: str, bench: str) -> bool:
+        fall = summary.loc[name, "max_drawdown"]
         limit = marks.max_drawdown_vs_benchmark * summary.loc[bench, "max_drawdown"]
         return fall <= marks.max_drawdown and fall <= limit
 
@@ -133,7 +142,7 @@ def evaluate(
         return [metrics.total_return(returns[:middle]), metrics.total_return(returns[middle:])]
 
     base, bench, _, stressed, stressed_bench = results
-    base_halves = halves(trend)
+    base_halves = halves(main)
     stress_ok = (
         beats(stressed, stressed_bench)
         and fall_ok(stressed, stressed_bench)
@@ -141,8 +150,10 @@ def evaluate(
     )
     nearby_totals = [metrics.total_return(r) for r in nearby_returns.values()]
     jump = float(nearby.diff().abs().max())
-    deflated = metrics.deflated_sharpe((trend - cash).to_numpy(), trials["sharpe"].tolist())
-    random_sharpes = random_entry_sharpes(prices, cash, signal, BASE_COST, marks.random_runs, seed)
+    deflated = metrics.deflated_sharpe((main - cash).to_numpy(), trials["sharpe"].tolist())
+    random_sharpes = random_entry_sharpes(
+        prices, cash, weights, BASE_COST, rule.independent, marks.random_runs, seed
+    )
     percentile = float((summary.loc[base, "sharpe"] > random_sharpes).mean())
 
     s = summary
@@ -181,7 +192,7 @@ def evaluate(
         Check(
             "Luck: random entry",
             percentile >= marks.min_random_percentile,
-            f"beats {percentile:.1%} of {marks.random_runs} random runs",
+            f"beats {percentile:.1%} of {len(random_sharpes)} random runs",
         ),
     ]
-    return Evaluation(trend.index[0], trend.index[-1], summary, nearby, checks, trials)
+    return Evaluation(main.index[0], main.index[-1], summary, nearby, checks, trials)

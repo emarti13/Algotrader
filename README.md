@@ -1,8 +1,12 @@
 # Algotrader
 
-Tests one published rule before any money is involved: hold each of five ETFs (SPY, EFA, IEF, VNQ,
-GSG) only while its month-end price is above its 10-month average, and keep that 20% in cash
-otherwise. It places no trades.
+Tests simple monthly rules on five ETFs (SPY, EFA, IEF, VNQ, GSG) before any money is involved. It
+places no trades.
+
+| Rule | What it holds | Result |
+| --- | --- | --- |
+| `trend` | 20% in each ETF whose month-end price is above its 10-month average, the rest in cash | [Failed](results/trend.md) |
+| `strongest` | A third in each of the three ETFs with the best 12-month return, or cash in place of any that lost money | Not run yet |
 
 ## Run it
 
@@ -11,7 +15,7 @@ python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 export TIINGO_API_KEY=...      # free account at tiingo.com
 algotrader download            # saves prices to data/ and checks them
-algotrader backtest            # writes results/phase1.md
+algotrader backtest --rule strongest   # writes results/strongest.md
 pytest
 ```
 

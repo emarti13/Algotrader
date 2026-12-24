@@ -2,40 +2,45 @@ from dataclasses import replace
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from algotrader.cli import main
 from algotrader.config import NEARBY_LOOKBACKS, PASS_MARKS, TICKERS
 from algotrader.evaluate import evaluate, random_entry_sharpes
-from algotrader.strategy import trend_signal
+from algotrader.strategy import RULES, trend_signal
 
 FAST = replace(PASS_MARKS, random_runs=50)
 
 
-def test_every_check_runs_and_the_verdict_needs_all_of_them(prices):
-    result = evaluate(prices, FAST)
+@pytest.mark.parametrize(("name", "start"), [("trend", "2005-01-03"), ("strongest", "2005-02-01")])
+def test_every_check_runs_and_the_verdict_needs_all_of_them(prices, name, start):
+    rule = RULES[name]
+    result = evaluate(prices, rule, FAST)
     assert len(result.checks) == 7
     assert result.passed == all(c.passed for c in result.checks)
-    # 12 month-ends are needed, so January 2005 is the first possible decision.
-    assert result.start == pd.Timestamp("2005-01-03")
+    # An average needs 12 month-ends; a 12-month return needs 13.
+    assert result.start == pd.Timestamp(start)
     assert list(result.nearby.index) == list(NEARBY_LOOKBACKS)
     # Higher costs always lower the return.
     returns = result.summary["annual_return"]
-    assert returns["Trend rule, 0.20% costs"] < returns["Trend rule"]
+    assert returns[f"{rule.title}, 0.20% costs"] < returns[rule.title]
 
 
 def test_earlier_trials_are_counted_once(prices):
-    first = evaluate(prices, FAST)
+    first = evaluate(prices, RULES["trend"], FAST)
     other = pd.DataFrame({"rule": ["other"], "lookback": [3], "sharpe": [0.1]})
-    again = evaluate(prices, FAST, earlier_trials=pd.concat([other, first.trials]))
+    again = evaluate(prices, RULES["trend"], FAST, earlier_trials=pd.concat([other, first.trials]))
     assert len(again.trials) == len(NEARBY_LOOKBACKS) + 1
 
 
 def test_random_runs_match_the_rule_when_it_is_always_invested(prices):
     assets = list(TICKERS[:-1])
-    signal = trend_signal(prices[assets], 12).dropna() * 0 + 1
+    weights = trend_signal(prices[assets], 12).dropna() * 0 + 1 / len(assets)
     cash = prices["BIL"].pct_change()
-    sharpes = random_entry_sharpes(prices, cash, signal, 0.0005, runs=20, seed=1)
-    assert np.allclose(sharpes, sharpes[0])
+    for independent in (True, False):
+        sharpes = random_entry_sharpes(prices, cash, weights, 0.0005, independent, runs=20, seed=1)
+        assert len(sharpes) == (20 if independent else len(weights) - 1)
+        assert np.allclose(sharpes, sharpes[0])
 
 
 def test_backtest_command_writes_report_and_refuses_bad_data(prices, tmp_path):
@@ -49,7 +54,7 @@ def test_backtest_command_writes_report_and_refuses_bad_data(prices, tmp_path):
         frame.to_csv(folder / f"{ticker}.csv", index_label="date")
     args = ["backtest", "--data", str(folder), "--results", str(tmp_path / "out")]
     assert main(args) == 0
-    assert "# Phase 1 backtest:" in (tmp_path / "out" / "phase1.md").read_text()
+    assert "# Strongest-ETFs rule:" in (tmp_path / "out" / "strongest.md").read_text()
     assert len(pd.read_csv(tmp_path / "out" / "trials.csv")) == len(NEARBY_LOOKBACKS)
 
     broken = pd.read_csv(folder / "EFA.csv").drop(index=50)

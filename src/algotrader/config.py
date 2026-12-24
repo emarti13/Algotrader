@@ -1,6 +1,6 @@
-"""The rule and its pass marks, fixed before any real result was seen.
+"""Settings and pass marks, fixed before any real result was seen.
 
-Do not loosen a pass mark after a backtest has been run. If the rule fails, drop it.
+Do not loosen a pass mark after a backtest has been run. If a rule fails, drop it.
 """
 
 from dataclasses import dataclass
@@ -9,7 +9,6 @@ ASSETS = ("SPY", "EFA", "IEF", "VNQ", "GSG")
 CASH = "BIL"  # 1-3 month Treasury bill ETF, used as the return on uninvested money
 TICKERS = (*ASSETS, CASH)
 
-LOOKBACK_MONTHS = 10
 NEARBY_LOOKBACKS = (6, 7, 8, 9, 10, 11, 12)
 
 BASE_COST = 0.0005  # 0.05% of the value of every ETF trade, buy or sell
