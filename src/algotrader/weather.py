@@ -99,14 +99,17 @@ def download_quotes(api: kalshi.Kalshi, markets: pd.DataFrame) -> pd.DataFrame:
 
 
 def _fetch(path: str, **params) -> requests.Response:
-    for attempt in range(6):
+    """The archive asks for slow use, so leave a pause before every request."""
+    for attempt in range(10):
+        time.sleep(3 + 10 * attempt)
         try:
             reply = requests.get(ARCHIVE + path, params=params, timeout=90)
-            if reply.ok:
-                return reply
         except requests.RequestException:
-            pass
-        time.sleep(5 * 2**attempt)
+            continue
+        if reply.ok:
+            return reply
+        if reply.status_code != 429 and reply.status_code < 500:
+            reply.raise_for_status()
     raise RuntimeError(f"No answer from {ARCHIVE + path} {params}")
 
 
