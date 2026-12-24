@@ -4,7 +4,6 @@ Everything here reads public prices. Nothing places an order. The rules and pass
 committed before the first run on real prices and must not be loosened afterwards.
 """
 
-import json
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -419,10 +418,15 @@ def run(folder: Path) -> dict:
     quotes = pd.concat([pd.read_pickle(p) for p in sorted(folder.glob("quotes-*.pkl"))])
     bitcoin = pd.concat([pd.read_pickle(p) for p in sorted((folder / "bitcoin").glob("*.pkl"))])
     bitcoin = bitcoin.drop_duplicates("time").sort_values("time")
-    table = prepare(markets, quotes, bitcoin)
     results = {}
-    for series in SERIES:
-        part, fitted = add_forecasts(table[table["series"] == series].reset_index(drop=True))
-        results[series] = {"fitted": fitted, **judge(part)}
-    print(json.dumps(results, indent=1))
+    # Compared with Kalshi's targets from July to September, Tiingo's bars look up to half a minute
+    # ahead of their time stamps, which would show the formula the future. So a pass must also hold
+    # with every Bitcoin price one minute late. Added before anyone looked at the held-out period.
+    for name, delay in (("as stamped", 0), ("one minute late", 60)):
+        table = prepare(markets, quotes, bitcoin.assign(time=bitcoin["time"] + delay))
+        for series in SERIES:
+            part, fitted = add_forecasts(table[table["series"] == series].reset_index(drop=True))
+            results.setdefault(series, {})[name] = {"fitted": fitted, **judge(part)}
+    for versions in results.values():
+        versions["pass"] = all(v["pass"] for v in versions.values())
     return results

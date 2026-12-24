@@ -7,6 +7,7 @@ Kalshi's API agreement allows keeping its data only to support your own trading 
 stay in the Modal volume and never enter this repository.
 """
 
+import json
 import os
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -50,4 +51,4 @@ def download():
 def test():
     from algotrader import kalshi
 
-    return kalshi.run(DATA)
+    print(json.dumps(kalshi.run(DATA), indent=1))
