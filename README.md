@@ -67,7 +67,7 @@ commit an API key.
 The `combined` rule failed its backtest. It is paper traded as an exception, to collect results on
 prices nobody has seen. This does not count as a pass and does not open the way to real money.
 
-- `algotrader/paper.py` runs every trading morning. It takes its targets from the backtest's own code
+- `algotrader/paper.py` runs every trading morning and tries again up to twice if it fails. It takes its targets from the backtest's own code
   and prices up to the day before, then sends ETF orders for that day's closing auction. Bitcoin
   trades at once.
 - The paper address is fixed in the code. No setting reaches a real-money account.
