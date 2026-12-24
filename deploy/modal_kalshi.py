@@ -28,7 +28,7 @@ options = {"volumes": {str(DATA): volume}, "restrict_modal_access": True}
 
 @app.function(
     secrets=[modal.Secret.from_name("algotrader", required_keys=["TIINGO_API_KEY"])],
-    timeout=3 * 3600,
+    timeout=5 * 3600,
     **options,
 )
 def download():

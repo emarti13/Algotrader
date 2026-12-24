@@ -142,41 +142,53 @@ def download_quotes(api: Kalshi, markets: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows, columns=["ticker", "time", "bid", "ask", "low", "high"])
 
 
-def download_bitcoin(key: str) -> pd.DataFrame:
-    """One-minute prices. `time` is the moment a bar ends, when its values are first known."""
-    parts, day = [], START - pd.Timedelta(days=2)
-    while day < END:
-        after = min(day + pd.Timedelta(days=3), END)
-        reply = requests.get(
-            "https://api.tiingo.com/tiingo/crypto/prices",
-            params={
-                "tickers": "btcusd",
-                "resampleFreq": "1min",
-                "startDate": f"{day:%Y-%m-%dT%H:%M:%S}",
-                "endDate": f"{after:%Y-%m-%dT%H:%M:%S}",
-            },
-            headers={"Authorization": f"Token {key}"},
-            timeout=60,
-        )
-        reply.raise_for_status()
-        parts.append(pd.DataFrame(reply.json()[0]["priceData"]))
-        day = after
-    bars = pd.concat(parts).drop_duplicates("date")
+def bitcoin_bars(rows: list[dict]) -> pd.DataFrame:
+    """`time` is the moment a bar ends, when its values are first known."""
+    bars = pd.DataFrame(rows)
     seconds = pd.to_datetime(bars["date"], utc=True).map(lambda t: int(t.timestamp()))
-    table = pd.DataFrame(
+    return pd.DataFrame(
         {
             "time": seconds + 60,
             "close": bars["close"],
             "average": bars["volumeNotional"] / bars["volume"],
         }
     )
-    return table.sort_values("time").reset_index(drop=True)
+
+
+def download_bitcoin(folder: Path, key: str) -> None:
+    """One-minute prices, saved every three days.
+
+    Tiingo's free plan allows 50 requests an hour and the paper trading bot needs the same key, so
+    never run this within the hour before one of the bot's runs.
+    """
+    folder.mkdir(exist_ok=True)
+    for day in pd.date_range(START - pd.Timedelta(days=2), END, freq="3D", inclusive="left"):
+        path = folder / f"{day:%Y-%m-%d}.pkl"
+        after = min(day + pd.Timedelta(days=3), END)
+        while not path.exists():
+            reply = requests.get(
+                "https://api.tiingo.com/tiingo/crypto/prices",
+                params={
+                    "tickers": "btcusd",
+                    "resampleFreq": "1min",
+                    "startDate": f"{day:%Y-%m-%dT%H:%M:%S}",
+                    "endDate": f"{after:%Y-%m-%dT%H:%M:%S}",
+                },
+                headers={"Authorization": f"Token {key}"},
+                timeout=60,
+            )
+            if reply.status_code == 429:
+                print("Tiingo's hourly limit is used up, waiting", flush=True)
+                time.sleep(600)
+                continue
+            reply.raise_for_status()
+            bitcoin_bars(reply.json()[0]["priceData"]).to_pickle(path)
+            time.sleep(5)
 
 
 def download(folder: Path) -> None:
     folder.mkdir(parents=True, exist_ok=True)
     api = Kalshi()
-    download_bitcoin(os.environ["TIINGO_API_KEY"]).to_pickle(folder / "bitcoin.pkl")
     quarter = list_markets(api, "KXBTC15M")
     hourly = nearest_strikes(list_markets(api, "KXBTCD"), quarter)
     markets = pd.concat([quarter, hourly], ignore_index=True)
@@ -189,6 +201,7 @@ def download(folder: Path) -> None:
         if not path.exists():  # an interrupted download carries on from here
             download_quotes(api, group).to_pickle(path)
             print(path.name, "saved", flush=True)
+    download_bitcoin(folder / "bitcoin", os.environ["TIINGO_API_KEY"].strip())
 
 
 # --- the formula --------------------------------------------------------------------------------
@@ -371,7 +384,9 @@ def judge(table: pd.DataFrame) -> dict:
 def run(folder: Path) -> dict:
     markets = pd.read_pickle(folder / "markets.pkl")
     quotes = pd.concat([pd.read_pickle(p) for p in sorted(folder.glob("quotes-*.pkl"))])
-    table = prepare(markets, quotes, pd.read_pickle(folder / "bitcoin.pkl"))
+    bitcoin = pd.concat([pd.read_pickle(p) for p in sorted((folder / "bitcoin").glob("*.pkl"))])
+    bitcoin = bitcoin.drop_duplicates("time").sort_values("time")
+    table = prepare(markets, quotes, bitcoin)
     results = {}
     for series in SERIES:
         part, fitted = add_forecasts(table[table["series"] == series].reset_index(drop=True))
