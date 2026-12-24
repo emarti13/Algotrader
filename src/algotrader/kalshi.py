@@ -155,17 +155,24 @@ def bitcoin_bars(rows: list[dict]) -> pd.DataFrame:
     )
 
 
+def bot_needs_tiingo(now: pd.Timestamp) -> bool:
+    return now.weekday() < 5 and 9 <= now.hour + now.minute / 60 < 12.5
+
+
 def download_bitcoin(folder: Path, key: str) -> None:
     """One-minute prices, saved every three days.
 
     Tiingo's free plan allows 50 requests an hour and the paper trading bot needs the same key, so
-    never run this within the hour before one of the bot's runs.
+    this waits while one of the bot's weekday runs (10:17 and 12:17 New York time) is near.
     """
     folder.mkdir(exist_ok=True)
     for day in pd.date_range(START - pd.Timedelta(days=2), END, freq="3D", inclusive="left"):
         path = folder / f"{day:%Y-%m-%d}.pkl"
         after = min(day + pd.Timedelta(days=3), END)
         while not path.exists():
+            if bot_needs_tiingo(pd.Timestamp.now(tz="America/New_York")):
+                time.sleep(600)
+                continue
             reply = requests.get(
                 "https://api.tiingo.com/tiingo/crypto/prices",
                 params={

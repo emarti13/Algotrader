@@ -121,3 +121,11 @@ def test_candles_accept_both_field_names():
     ]
     assert kalshi.candle_rows("A", old)[0][2:4] == (0.4, 0.5)
     assert kalshi.candle_rows("A", new)[0][4] == 0.3
+
+
+def test_bitcoin_download_keeps_clear_of_the_paper_bot():
+    needs = {
+        at: kalshi.bot_needs_tiingo(pd.Timestamp(at, tz="America/New_York"))
+        for at in ("2026-12-28 10:00", "2026-12-28 12:20", "2026-12-28 13:00", "2026-12-26 10:00")
+    }
+    assert list(needs.values()) == [True, True, False, False]
