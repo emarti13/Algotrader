@@ -35,12 +35,13 @@ def _run(dry_run: bool) -> None:
     from algotrader.paper import run_from_environment
 
     # Modal saves changes to the volume by itself when the run ends.
-    print(run_from_environment(STATE, Path("/tmp/data"), dry_run))
+    print(run_from_environment(STATE, STATE / "prices", dry_run))
 
 
-# The second run only does what the first could not. max_containers stops two from overlapping.
+# Later runs only do what the earlier ones could not, such as after an hourly download limit.
+# max_containers stops two from overlapping.
 @app.function(
-    schedule=modal.Cron("17 10,12 * * 1-5", timezone="America/New_York"),
+    schedule=modal.Cron("17 10-12 * * 1-5", timezone="America/New_York"),
     max_containers=1,
     **options,
 )

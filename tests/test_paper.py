@@ -189,3 +189,15 @@ def test_refused_keys_are_explained():
     broker = Alpaca("key", "secret", SimpleNamespace(request=lambda *a, **k: reply))
     with pytest.raises(PaperError, match="paper keys"):
         broker.account()
+
+
+def test_a_retry_downloads_only_late_prices(tmp_path, monkeypatch):
+    asked = []
+    monkeypatch.setattr(paper.data, "download", lambda tickers, *a, **k: asked.extend(tickers))
+    monkeypatch.setattr(paper.data, "load", lambda *a, **k: {})
+    monkeypatch.setattr(paper.data, "find_problems", lambda frames: ["stop here"])
+    (tmp_path / "SPY.csv").write_text("date,close\n2012-12-28,1\n2012-12-31,1\n")
+    (tmp_path / "EFA.csv").write_text("date,close\n2012-12-27,1\n2012-12-28,1\n")
+    with pytest.raises(PaperError, match="stop here"):
+        paper.latest_prices(tmp_path, "x", "2012-12-31")
+    assert "SPY" not in asked and {"EFA", "IEF", "TBILL"} <= set(asked)

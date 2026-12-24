@@ -148,10 +148,19 @@ def plan_orders(
     return sorted(orders, key=lambda order: order.side, reverse=True)
 
 
+def _last_day(path: Path) -> str:
+    """The date on a price file's last line, or an empty string without a usable file."""
+    if not path.exists():
+        return ""
+    return path.read_text().rstrip().rsplit("\n", 1)[-1].split(",")[0]
+
+
 def latest_prices(folder: Path, token: str, expected_day: str) -> pd.DataFrame:
     """Fresh prices up to the last trading day, or an error if any are late or look wrong."""
     tickers = tuple(dict.fromkeys(t for rule in RULES.values() for t in rule.tickers))
-    data.download(tickers, folder, token=token)
+    # Tiingo limits requests per hour. Keep what an earlier attempt today already saved.
+    late = [ticker for ticker in tickers if _last_day(folder / f"{ticker}.csv") < expected_day]
+    data.download(late, folder, token=token)
     frames = data.load(tickers, folder)
     problems = [p for p in data.find_problems(frames) if p not in REVIEWED_PROBLEMS]
     if problems:
