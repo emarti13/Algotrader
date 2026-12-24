@@ -129,11 +129,9 @@ def batches(markets: pd.DataFrame, limit: int = 10_000) -> list[pd.DataFrame]:
     markets = markets.sort_values(["close", "strike"])
     groups, first = [], 0
     for i in range(1, len(markets) + 1):
-        minutes = (
-            markets["close"].iloc[min(i, len(markets) - 1)] - markets["open"].iloc[first]
-        ) / 60
-        count = i - first
-        if i == len(markets) or (count + 1) * (minutes + 1) > limit or count == 100:
+        wider = markets.iloc[first : i + 1]
+        minutes = (wider["close"].max() - wider["open"].min()) / 60 + 1
+        if i == len(markets) or len(wider) * minutes > limit or len(wider) > 100:
             groups.append(markets.iloc[first:i])
             first = i
     return groups
