@@ -16,7 +16,7 @@ rules use SPY, EFA, IEF, VNQ and GSG.
 | `sectors` | The `strongest` rule on nine US sector ETFs | [Failed](results/sectors.md) |
 | `balanced` | The first five ETFs, with bigger shares for the calmer ones over the past 12 months | [Failed](results/balanced.md) |
 | `bitcoin` | Bitcoin while its month-end price is above its 10-month average, else cash | [Failed](results/bitcoin.md) |
-| `combined` | All 11 rules in equal parts of one account, run with `algotrader combine` | Not run yet |
+| `combined` | All 11 rules in equal parts of one account, run with `algotrader combine` | [Failed](results/combined.md) |
 
 The seven from `dip` to `balanced` are one batch. Their rules and settings were committed before any of them was run on
 real prices, and each is judged against every version tried up to then.
@@ -47,7 +47,7 @@ commit an API key.
 - The benchmark holds the same ETFs equally, rebalanced monthly with the same costs.
 - The pass marks are in `src/algotrader/config.py`. They were set before the first real run and
   must not be loosened afterwards.
-- `combined` trades every day back to its targets. Bitcoin joins in August 2012, when its rule can first
+- `combined` trades every day back to its targets. Bitcoin joins in June 2012, when its rule can first
   run. Its benchmark holds the same ETFs and Bitcoin in the same shares without any timing, and its
   nearby settings leave out one rule at a time. It reuses history that was already seen, so a pass
   would be weaker evidence than for a new rule.

@@ -117,7 +117,7 @@ def evaluate_combined(
     result = judge(
         title=TITLE,
         benchmark_title="Benchmark (same ETFs and shares, no timing)",
-        stress_label="0.20% costs (Bitcoin 1.00%)",
+        stress_label="0.20% (Bitcoin 1.00%) costs",
         cash=cash,
         main=versions["none"],
         benchmark=run_one(benchmark, base_cost),
