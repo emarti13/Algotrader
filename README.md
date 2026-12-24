@@ -7,7 +7,7 @@ rules use SPY, EFA, IEF, VNQ and GSG.
 | --- | --- | --- |
 | `trend` | 20% in each ETF whose month-end price is above its 10-month average, the rest in cash | [Failed](results/trend.md) |
 | `strongest` | A third in each of the three ETFs with the best 12-month return, or cash in place of any that lost money | [Failed](results/strongest.md) |
-| `trend-wide` | The `trend` rule with a fifteenth in each of 15 markets, listed in `config.py` | Not run yet |
+| `trend-wide` | The `trend` rule with a fifteenth in each of 15 markets, listed in `config.py` | [Failed](results/trend-wide.md) |
 
 ## Run it
 
@@ -33,3 +33,6 @@ commit an API key.
   must not be loosened afterwards.
 - `results/trials.csv` lists every version tried. The more there are, the better the result must be
   to count as more than luck.
+- Moves over 25% in a day stop the backtest until you have reviewed them. Three were confirmed as real
+  market events and accepted for `trend-wide`: USO on March 9 and April 21, 2020 (oil crash) and SLV
+  on January 30, 2026 (silver crash). Pass `--accept-data-problems` to run it.
