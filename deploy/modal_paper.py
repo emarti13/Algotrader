@@ -35,7 +35,7 @@ def _run(dry_run: bool) -> None:
     from algotrader.paper import run_from_environment
 
     # Modal saves changes to the volume by itself when the run ends.
-    print(run_from_environment(STATE, Path("/tmp/data"), dry_run))
+    print(run_from_environment(STATE, STATE / "prices", dry_run))
 
 
 # The second run only does what the first could not. max_containers stops two from overlapping.
