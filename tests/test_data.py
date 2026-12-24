@@ -40,8 +40,8 @@ def test_each_kind_of_problem_is_reported():
 
 
 class FakeSession:
-    def __init__(self, rows):
-        self.rows, self.headers = rows, None
+    def __init__(self, rows, status_code=200):
+        self.rows, self.headers, self.status_code = rows, None, status_code
 
     def get(self, url, params, headers, timeout):
         self.headers = headers
@@ -71,3 +71,8 @@ def test_missing_token_and_files_are_explained(tmp_path, monkeypatch):
         data.download(["SPY"], tmp_path)
     with pytest.raises(data.DataError, match="not found"):
         data.load(["SPY"], tmp_path)
+
+
+def test_refused_token_is_explained(tmp_path):
+    with pytest.raises(data.DataError, match="refused the API token"):
+        data.download(["SPY"], tmp_path, token="bad", session=FakeSession([], 403))

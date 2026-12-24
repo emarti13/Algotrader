@@ -34,6 +34,8 @@ def download(tickers, data_dir: Path, token: str | None = None, session=None) ->
             headers={"Authorization": f"Token {token}"},
             timeout=60,
         )
+        if response.status_code in (401, 403):
+            raise DataError("Tiingo refused the API token. Check it at tiingo.com.")
         response.raise_for_status()
         rows = response.json()
         if not rows:
