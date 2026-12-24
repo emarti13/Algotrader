@@ -1,7 +1,7 @@
 # Algotrader
 
-Tests simple rules on ETFs before any money is involved. The backtests place no trades. A separate bot can trade
-the combined account on Alpaca's paper account, which uses pretend money. The first two
+Tests simple rules on ETFs before any money is involved. The backtests place no trades. A separate
+bot can trade the combined account on Alpaca's paper account, which uses pretend money. The first two
 rules use SPY, EFA, IEF, VNQ and GSG.
 
 | Rule | What it holds | Result |
