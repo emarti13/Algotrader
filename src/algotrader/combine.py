@@ -52,6 +52,17 @@ def equal_parts(targets: dict[str, pd.DataFrame], assets: list[str]) -> np.ndarr
     return total.div(running, axis=0).to_numpy()
 
 
+def targets_for(prices: pd.DataFrame, day: pd.Timestamp) -> pd.Series:
+    """Each ETF's share of the account at the close of `day`, decided from the days before it."""
+    if day <= prices.index[-1]:
+        raise ValueError(f"Prices must end before {day.date()}")
+    # The rules need a row for the day they decide. None of them reads the prices in it.
+    prices = pd.concat([prices, prices.iloc[[-1]].set_axis([day])])
+    rules = list(RULES.values())
+    assets = list(dict.fromkeys(asset for rule in rules for asset in rule.assets))
+    return pd.Series(equal_parts(rule_targets(prices, rules), assets)[-1], index=assets)
+
+
 def slide(targets: dict[str, pd.DataFrame], rng: np.random.Generator) -> dict[str, pd.DataFrame]:
     """Move each rule's holdings by its own random number of days, within the days it can run."""
     moved = {}

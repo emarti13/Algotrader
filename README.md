@@ -1,6 +1,7 @@
 # Algotrader
 
-Tests simple rules on ETFs before any money is involved. It places no trades. The first two
+Tests simple rules on ETFs before any money is involved. The backtests place no trades. A separate bot can trade
+the combined account on Alpaca's paper account, which uses pretend money. The first two
 rules use SPY, EFA, IEF, VNQ and GSG.
 
 | Rule | What it holds | Result |
@@ -60,3 +61,20 @@ commit an API key.
   Coinbase do, which delays a trade by a day but cannot reveal a future price. From late 2014 its
   prices otherwise agree with both. Its moves over 25% match known crashes and rallies, or fall in
   2011, before the test starts. The three missing days in January 2015 are the Bitstamp hack.
+
+## Paper trading
+
+The `combined` rule failed its backtest. It is paper traded as an exception, to collect results on
+prices nobody has seen. This does not count as a pass and does not open the way to real money.
+
+- `algotrader/paper.py` runs every trading morning. It takes its targets from the backtest's own code
+  and prices up to the day before, then sends ETF orders for that day's closing auction. Bitcoin
+  trades at once.
+- The paper address is fixed in the code. No setting reaches a real-money account.
+- It stops before sending any order if prices are late, a new data problem appears, the targets add
+  up to more than the account, or the account holds something it did not buy.
+- Each order has one id a day, which Alpaca refuses to accept twice.
+- `deploy/modal_paper.py` holds the schedule, the off switch and the commands. The keys live in a
+  Modal secret named `algotrader`, never in this repository.
+- ETF orders are whole shares, and Alpaca's paper accounts do not pay dividends, so results will
+  differ a little from the backtest.
