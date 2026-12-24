@@ -1,0 +1,57 @@
+from dataclasses import replace
+
+import numpy as np
+import pandas as pd
+
+from algotrader.cli import main
+from algotrader.config import NEARBY_LOOKBACKS, PASS_MARKS, TICKERS
+from algotrader.evaluate import evaluate, random_entry_sharpes
+from algotrader.strategy import trend_signal
+
+FAST = replace(PASS_MARKS, random_runs=50)
+
+
+def test_every_check_runs_and_the_verdict_needs_all_of_them(prices):
+    result = evaluate(prices, FAST)
+    assert len(result.checks) == 7
+    assert result.passed == all(c.passed for c in result.checks)
+    # 12 month-ends are needed, so January 2005 is the first possible decision.
+    assert result.start == pd.Timestamp("2005-01-03")
+    assert list(result.nearby.index) == list(NEARBY_LOOKBACKS)
+    # Higher costs always lower the return.
+    returns = result.summary["annual_return"]
+    assert returns["Trend rule, 0.20% costs"] < returns["Trend rule"]
+
+
+def test_earlier_trials_are_counted_once(prices):
+    first = evaluate(prices, FAST)
+    other = pd.DataFrame({"rule": ["other"], "lookback": [3], "sharpe": [0.1]})
+    again = evaluate(prices, FAST, earlier_trials=pd.concat([other, first.trials]))
+    assert len(again.trials) == len(NEARBY_LOOKBACKS) + 1
+
+
+def test_random_runs_match_the_rule_when_it_is_always_invested(prices):
+    assets = list(TICKERS[:-1])
+    signal = trend_signal(prices[assets], 12).dropna() * 0 + 1
+    cash = prices["BIL"].pct_change()
+    sharpes = random_entry_sharpes(prices, cash, signal, 0.0005, runs=20, seed=1)
+    assert np.allclose(sharpes, sharpes[0])
+
+
+def test_backtest_command_writes_report_and_refuses_bad_data(prices, tmp_path):
+    folder = tmp_path / "data"
+    folder.mkdir()
+    for ticker in TICKERS:
+        close = prices[ticker]
+        frame = pd.DataFrame(
+            {"close": close, "adjClose": close, "divCash": 0.0, "splitFactor": 1.0}
+        )
+        frame.to_csv(folder / f"{ticker}.csv", index_label="date")
+    args = ["backtest", "--data", str(folder), "--results", str(tmp_path / "out")]
+    assert main(args) == 0
+    assert "# Phase 1 backtest:" in (tmp_path / "out" / "phase1.md").read_text()
+    assert len(pd.read_csv(tmp_path / "out" / "trials.csv")) == len(NEARBY_LOOKBACKS)
+
+    broken = pd.read_csv(folder / "EFA.csv").drop(index=50)
+    broken.to_csv(folder / "EFA.csv", index=False)
+    assert main(args) == 1

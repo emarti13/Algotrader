@@ -1,1 +1,30 @@
 # Algotrader
+
+Tests one published rule before any money is involved: hold each of five ETFs (SPY, EFA, IEF, VNQ,
+GSG) only while its month-end price is above its 10-month average, and keep that 20% in cash
+otherwise. It places no trades.
+
+## Run it
+
+```
+python -m venv .venv && source .venv/bin/activate
+pip install -e ".[dev]"
+export TIINGO_API_KEY=...      # free account at tiingo.com
+algotrader download            # saves prices to data/ and checks them
+algotrader backtest            # writes results/phase1.md
+pytest
+```
+
+Prices stay in `data/`, which git ignores: Tiingo's terms do not allow redistributing them. Never
+commit an API key.
+
+## How the test works
+
+- A decision uses prices up to the last day of a month and trades at the next trading day's close.
+- Every ETF trade costs 0.05% of its value, and 0.20% in the cost check.
+- Uninvested money earns the return of BIL, a Treasury bill ETF, and nothing before BIL existed.
+- The benchmark holds all five ETFs equally, rebalanced monthly with the same costs.
+- The pass marks are in `src/algotrader/config.py`. They were set before the first real run and
+  must not be loosened afterwards.
+- `results/trials.csv` lists every version tried. The more there are, the better the result must be
+  to count as more than luck.
