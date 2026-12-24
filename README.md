@@ -8,13 +8,13 @@ rules use SPY, EFA, IEF, VNQ and GSG.
 | `trend` | 20% in each ETF whose month-end price is above its 10-month average, the rest in cash | [Failed](results/trend.md) |
 | `strongest` | A third in each of the three ETFs with the best 12-month return, or cash in place of any that lost money | [Failed](results/strongest.md) |
 | `trend-wide` | The `trend` rule with a fifteenth in each of 15 markets, listed in `config.py` | [Failed](results/trend-wide.md) |
-| `dip` | SPY after its 2-day RSI falls below 10 while above its 200-day average, sold once above its 5-day average | Not run yet |
-| `month-turn` | SPY for the last trading day of each month and the first three of the next | Not run yet |
-| `winter` | SPY from November to April | Not run yet |
-| `calm` | SPY, with a smaller share after volatile months (15% yearly volatility target, no borrowing) | Not run yet |
-| `dual-momentum` | SPY or EFA, whichever rose more over 12 months, or bonds (AGG) while SPY trails cash | Not run yet |
-| `sectors` | The `strongest` rule on nine US sector ETFs | Not run yet |
-| `balanced` | The first five ETFs, with bigger shares for the calmer ones over the past 12 months | Not run yet |
+| `dip` | SPY after its 2-day RSI falls below 10 while above its 200-day average, sold once above its 5-day average | [Failed](results/dip.md) |
+| `month-turn` | SPY for the last trading day of each month and the first three of the next | [Failed](results/month-turn.md) |
+| `winter` | SPY from November to April | [Failed](results/winter.md) |
+| `calm` | SPY, with a smaller share after volatile months (15% yearly volatility target, no borrowing) | [Failed](results/calm.md) |
+| `dual-momentum` | SPY or EFA, whichever rose more over 12 months, or bonds (AGG) while SPY trails cash | [Failed](results/dual-momentum.md) |
+| `sectors` | The `strongest` rule on nine US sector ETFs | [Failed](results/sectors.md) |
+| `balanced` | The first five ETFs, with bigger shares for the calmer ones over the past 12 months | [Failed](results/balanced.md) |
 
 The last seven are one batch. Their rules and settings were committed before any of them was run on
 real prices, and each is judged against every version of all ten rules.
