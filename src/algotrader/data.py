@@ -10,11 +10,12 @@ from pathlib import Path
 import pandas as pd
 import requests
 
-from .config import TBILL
+from .config import BITCOIN, TBILL
 
 URL = "https://api.tiingo.com/tiingo/daily/{ticker}/prices"
 COLUMNS = ["close", "adjClose", "divCash", "splitFactor"]
 START = "1993-01-01"
+CRYPTO_URL = "https://api.tiingo.com/tiingo/crypto/prices"
 TBILL_URL = "https://fred.stlouisfed.org/graph/fredgraph.csv"
 
 MAX_DAILY_MOVE = 0.25
@@ -41,16 +42,20 @@ def download(tickers, data_dir: Path, token: str | None = None, session=None) ->
     if not token:
         raise DataError("Set TIINGO_API_KEY to your Tiingo API token.")
     for ticker in tickers:
+        if ticker == BITCOIN:
+            url, params = CRYPTO_URL, {"tickers": ticker.lower(), "resampleFreq": "1day"}
+        else:
+            url, params = URL.format(ticker=ticker), {"format": "json"}
         response = session.get(
-            URL.format(ticker=ticker),
-            params={"startDate": START, "format": "json"},
+            url,
+            params={"startDate": START, **params},
             headers={"Authorization": f"Token {token}"},
             timeout=60,
         )
         if response.status_code in (401, 403):
             raise DataError("Tiingo refused the API token. Check it at tiingo.com.")
         response.raise_for_status()
-        rows = response.json()
+        rows = _bitcoin_rows(response) if ticker == BITCOIN else response.json()
         if not rows:
             raise DataError(f"{ticker}: Tiingo returned no prices")
         frame = pd.DataFrame(rows)
@@ -65,6 +70,11 @@ def load(tickers, data_dir: Path) -> dict[str, pd.DataFrame]:
         if not path.exists():
             raise DataError(f"{path} not found. Run 'algotrader download' first.")
         frames[ticker] = pd.read_csv(path, index_col="date", parse_dates=True)
+    if BITCOIN in frames and "SPY" in frames:
+        # Bitcoin trades every day and its day ends at midnight UTC, after the US market closes.
+        # Keep only US trading days, so every rule shares one calendar.
+        bitcoin = frames[BITCOIN]
+        frames[BITCOIN] = bitcoin[bitcoin.index.isin(frames["SPY"].index)]
     return frames
 
 
@@ -122,6 +132,17 @@ def find_problems(frames: dict[str, pd.DataFrame], calendar: str = "SPY") -> lis
         for day in gap[gap > ADJUSTMENT_TOLERANCE].index:
             problems.append(f"{ticker}: dividend or split adjustment looks wrong on {day.date()}")
     return problems
+
+
+def _bitcoin_rows(response: requests.Response) -> list[dict]:
+    """Bitcoin prices in the same form as the ETFs, without dividends or splits."""
+    found = response.json()
+    days = found[0]["priceData"] if found else []
+    return [
+        {"date": day["date"], "close": day["close"], "adjClose": day["close"]}
+        | {"divCash": 0.0, "splitFactor": 1.0}
+        for day in days
+    ]
 
 
 def tbill_value(rates: pd.Series, days: pd.DatetimeIndex) -> pd.Series:

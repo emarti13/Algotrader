@@ -92,3 +92,16 @@ def test_tbill_rate_problems_are_reported():
     text = "\n".join(data.find_problems({"SPY": good, "TBILL": rates}))
     assert "TBILL: has rates out of range" in text
     assert "60-day gap" in text
+
+
+def test_bitcoin_keeps_only_us_trading_days(tmp_path):
+    make_frame([100, 101, 102]).rename_axis("date").to_csv(tmp_path / "SPY.csv")
+    every_day = pd.date_range("2020-01-01", periods=10)
+    bitcoin = pd.DataFrame(
+        {"close": 7000.0, "adjClose": 7000.0, "divCash": 0.0, "splitFactor": 1.0},
+        index=every_day.rename("date"),
+    )
+    bitcoin.to_csv(tmp_path / "BTCUSD.csv")
+    frames = data.load(["SPY", "BTCUSD"], tmp_path)
+    assert frames["BTCUSD"].index.isin(frames["SPY"].index).all()
+    assert len(frames["BTCUSD"]) == 3

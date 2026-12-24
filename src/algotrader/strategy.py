@@ -23,7 +23,18 @@ from pandas.tseries.holiday import (
 )
 from pandas.tseries.offsets import CustomBusinessDay
 
-from .config import ASSETS, CASH, NEARBY_LOOKBACKS, SECTORS, TBILL, WIDE_ASSETS
+from .config import (
+    ASSETS,
+    BASE_COST,
+    BITCOIN,
+    CASH,
+    NEARBY_LOOKBACKS,
+    PASS_MARKS,
+    SECTORS,
+    STRESS_COST,
+    TBILL,
+    WIDE_ASSETS,
+)
 
 
 def rebalance_days(index: pd.DatetimeIndex) -> pd.DatetimeIndex:
@@ -172,6 +183,9 @@ class Rule:
     cash: str = CASH
     nearby: tuple[int, ...] = NEARBY_LOOKBACKS
     setting_name: str = "Months looked back"
+    base_cost: float = BASE_COST
+    stress_cost: float = STRESS_COST
+    max_drawdown: float = PASS_MARKS.max_drawdown
 
     @property
     def tickers(self) -> tuple[str, ...]:
@@ -235,6 +249,21 @@ RULES = {
         ),
         Rule("sectors", "Sector momentum", strongest_weights, 12, False, SECTORS, TBILL),
         Rule("balanced", "Risk balancing", balanced_weights, 12, False, cash=TBILL),
+        # Fixed before any Bitcoin price was loaded. Costs are Alpaca's highest crypto fee and four
+        # times that. The 20% worst-fall limit does not apply, because the plan caps Bitcoin at 10%
+        # of the account, but the rule must still fall no more than two-thirds as far as Bitcoin.
+        Rule(
+            "bitcoin",
+            "Bitcoin trend rule",
+            trend_weights,
+            10,
+            True,
+            (BITCOIN,),
+            TBILL,
+            base_cost=0.0025,
+            stress_cost=0.01,
+            max_drawdown=1.0,
+        ),
     )
 }
 

@@ -15,9 +15,10 @@ rules use SPY, EFA, IEF, VNQ and GSG.
 | `dual-momentum` | SPY or EFA, whichever rose more over 12 months, or bonds (AGG) while SPY trails cash | [Failed](results/dual-momentum.md) |
 | `sectors` | The `strongest` rule on nine US sector ETFs | [Failed](results/sectors.md) |
 | `balanced` | The first five ETFs, with bigger shares for the calmer ones over the past 12 months | [Failed](results/balanced.md) |
+| `bitcoin` | Bitcoin while its month-end price is above its 10-month average, else cash | Not run yet |
 
-The last seven are one batch. Their rules and settings were committed before any of them was run on
-real prices, and each is judged against every version of all ten rules.
+The seven from `dip` to `balanced` are one batch. Their rules and settings were committed before any of them was run on
+real prices, and each is judged against every version tried up to then.
 
 ## Run it
 
@@ -37,6 +38,9 @@ commit an API key.
 
 - A decision uses prices up to one day and trades at the next trading day's close.
 - Every ETF trade costs 0.05% of its value, and 0.20% in the cost check.
+- Bitcoin trades cost 0.25%, and 1.00% in the cost check. The 20% limit on the worst fall does not
+  apply to it, because it would be at most 10% of an account, but the limit of two-thirds of the
+  benchmark's fall does.
 - Uninvested money earns the return of BIL, a Treasury bill ETF, and nothing before BIL existed. The
   batch uses the Federal Reserve's 3-month Treasury bill rate instead, which reaches back to 1993.
 - The benchmark holds the same ETFs equally, rebalanced monthly with the same costs.

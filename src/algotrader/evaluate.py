@@ -10,9 +10,7 @@ import pandas as pd
 from . import metrics
 from .backtest import simulate, simulate_many
 from .config import (
-    BASE_COST,
     PASS_MARKS,
-    STRESS_COST,
     PassMarks,
 )
 from .strategy import Rule
@@ -107,7 +105,7 @@ def try_versions(prices: pd.DataFrame, rule: Rule) -> pd.DataFrame:
     """Sharpe ratio of every version, so a batch can be judged against all of its versions."""
     sharpes = {}
     for setting, weights in _versions(prices, rule).items():
-        returns = simulate(prices, prices[rule.cash], weights, BASE_COST)
+        returns = simulate(prices, prices[rule.cash], weights, rule.base_cost)
         cash = prices[rule.cash].pct_change().reindex(returns.index).fillna(0.0)
         sharpes[setting] = float(metrics.sharpe((returns - cash).to_numpy()))
     return _as_trials(rule, pd.Series(sharpes))
@@ -130,19 +128,19 @@ def evaluate(
     def run(weights: pd.DataFrame, cost: float) -> pd.Series:
         return simulate(prices, prices[rule.cash], weights, cost)
 
-    main = run(weights, BASE_COST)
-    benchmark = run(hold_all, BASE_COST)
+    main = run(weights, rule.base_cost)
+    benchmark = run(hold_all, rule.base_cost)
     cash = prices[rule.cash].pct_change().reindex(main.index).fillna(0.0)
     results = {
         rule.title: main,
         "Benchmark (hold every ETF)": benchmark,
-        "SPY only": run(spy_only, BASE_COST),
-        f"{rule.title}, 0.20% costs": run(weights, STRESS_COST),
-        "Benchmark, 0.20% costs": run(hold_all, STRESS_COST),
+        "SPY only": run(spy_only, rule.base_cost),
+        f"{rule.title}, {rule.stress_cost:.2%} costs": run(weights, rule.stress_cost),
+        f"Benchmark, {rule.stress_cost:.2%} costs": run(hold_all, rule.stress_cost),
     }
     summary = pd.DataFrame({name: _summarise(r, cash) for name, r in results.items()}).T
 
-    nearby_returns = {n: run(w, BASE_COST) for n, w in versions.items()}
+    nearby_returns = {n: run(w, rule.base_cost) for n, w in versions.items()}
     nearby = pd.Series(
         {n: float(metrics.sharpe((r - cash).to_numpy())) for n, r in nearby_returns.items()}
     )
@@ -154,7 +152,7 @@ def evaluate(
     def fall_ok(name: str, bench: str) -> bool:
         fall = summary.loc[name, "max_drawdown"]
         limit = marks.max_drawdown_vs_benchmark * summary.loc[bench, "max_drawdown"]
-        return fall <= marks.max_drawdown and fall <= limit
+        return fall <= rule.max_drawdown and fall <= limit
 
     def halves(returns: pd.Series) -> list[float]:
         middle = len(returns) // 2
@@ -171,7 +169,7 @@ def evaluate(
     jump = float(nearby.diff().abs().max())
     deflated = metrics.deflated_sharpe((main - cash).to_numpy(), trials["sharpe"].tolist())
     random_sharpes = random_entry_sharpes(
-        prices, cash, weights, BASE_COST, rule.independent, marks.random_runs, seed
+        prices, cash, weights, rule.base_cost, rule.independent, marks.random_runs, seed
     )
     percentile = float((summary.loc[base, "sharpe"] > random_sharpes).mean())
 
@@ -198,7 +196,7 @@ def evaluate(
             f"Sharpe {nearby.min():.2f} to {nearby.max():.2f}, largest jump {jump:.2f}",
         ),
         Check(
-            "Costs at 0.20%",
+            f"Costs at {rule.stress_cost:.2%}",
             stress_ok,
             f"Sharpe {s.loc[stressed, 'sharpe']:.2f}, "
             f"benchmark {s.loc[stressed_bench, 'sharpe']:.2f}",
