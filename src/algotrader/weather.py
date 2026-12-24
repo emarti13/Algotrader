@@ -101,11 +101,11 @@ def download_quotes(api: kalshi.Kalshi, markets: pd.DataFrame) -> pd.DataFrame:
 
 
 def _fetch(path: str, **params) -> requests.Response:
-    """The archive asks for slow use, so leave a pause before every request."""
+    """The archive refuses fast use, so leave a pause before every request."""
     for attempt in range(10):
         time.sleep(3 + 10 * attempt)
         try:
-            reply = requests.get(ARCHIVE + path, params=params, timeout=90)
+            reply = requests.get(ARCHIVE + path, params=params, timeout=(15, 90))
         except requests.RequestException as error:
             print("Forecast archive:", type(error).__name__, flush=True)
             continue
@@ -130,8 +130,8 @@ def download_forecasts(station: str) -> pd.DataFrame:
             format="csv",
         ).text
         table = pd.read_csv(io.StringIO(text), low_memory=False)
-        table["run"] = pd.to_datetime(table["runtime"], utc=True)
-        valid = pd.to_datetime(table["ftime"], utc=True)
+        table["run"] = pd.to_datetime(table["runtime"], utc=True, format="ISO8601")
+        valid = pd.to_datetime(table["ftime"], utc=True, format="ISO8601")
         table["day"] = valid - pd.Timedelta(days=1)
         table = table[(valid.dt.hour == 0) & table["txn"].notna()]
         parts.append(table[["run", "day", "txn", "xnd"]])
