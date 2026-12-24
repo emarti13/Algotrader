@@ -8,14 +8,14 @@ from pathlib import Path
 
 import pandas as pd
 
-from . import data
+from . import combine, data
 from .evaluate import Evaluation, evaluate, merge_trials, try_versions
-from .strategy import BATCH, RULES, Rule
+from .strategy import BATCH, RULES
 
 
-def report(rule: Rule, result: Evaluation, fingerprint: str) -> str:
+def report(title: str, setting_name: str, result: Evaluation, fingerprint: str) -> str:
     lines = [
-        f"# {rule.title}: {'PASS' if result.passed else 'FAIL'}",
+        f"# {title}: {'PASS' if result.passed else 'FAIL'}",
         "",
         f"{result.start.date()} to {result.end.date()}, after costs. Price data `{fingerprint}`.",
         "",
@@ -35,14 +35,14 @@ def report(rule: Rule, result: Evaluation, fingerprint: str) -> str:
         f"| {r.sharpe:.2f} |"
         for name, r in result.summary.iterrows()
     ]
-    lines += ["", f"| {rule.setting_name} | Sharpe |", "| --- | --- |"]
+    lines += ["", f"| {setting_name} | Sharpe |", "| --- | --- |"]
     lines += [f"| {setting} | {value:.2f} |" for setting, value in result.nearby.items()]
     return "\n".join(lines) + "\n"
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="algotrader")
-    parser.add_argument("command", choices=["download", "check", "backtest"])
+    parser.add_argument("command", choices=["download", "check", "backtest", "combine"])
     parser.add_argument("--rule", nargs="+", choices=list(RULES), default=list(BATCH))
     parser.add_argument("--data", type=Path, default=Path("data"))
     parser.add_argument("--results", type=Path, default=Path("results"))
@@ -52,7 +52,7 @@ def main(argv: list[str] | None = None) -> int:
         help="run the backtest although the data checks found problems, once you have reviewed them",
     )
     args = parser.parse_args(argv)
-    rules = [RULES[name] for name in args.rule]
+    rules = [RULES[name] for name in (RULES if args.command == "combine" else args.rule)]
     tickers = tuple(dict.fromkeys(t for rule in rules for t in rule.tickers))
     try:
         if args.command == "download":
@@ -65,7 +65,7 @@ def main(argv: list[str] | None = None) -> int:
     problems = data.find_problems(frames)
     for problem in problems:
         print("Data problem:", problem, file=sys.stderr)
-    if args.command != "backtest":
+    if args.command in ("download", "check"):
         for ticker, frame in frames.items():
             print(f"{ticker}: {frame.index[0].date()} to {frame.index[-1].date()}")
         return 1 if problems else 0
@@ -77,13 +77,22 @@ def main(argv: list[str] | None = None) -> int:
     log = args.results / "trials.csv"
     trials = pd.read_csv(log) if log.exists() else None
     prices = data.adjusted_closes(frames)
+    if args.command == "combine":
+        result = combine.evaluate_combined(prices, earlier_trials=trials)
+        result.trials.to_csv(log, index=False)
+        text = report(combine.TITLE, "Rule left out", result, data.fingerprint(tickers, args.data))
+        (args.results / f"{combine.NAME}.md").write_text(text)
+        print(text)
+        return 0
     # Count every version in the batch first, so the order of the rules makes no difference.
     for rule in rules:
         trials = merge_trials(trials, try_versions(prices, rule))
     trials.to_csv(log, index=False)
     for rule in rules:
         result = evaluate(prices, rule, earlier_trials=trials)
-        text = report(rule, result, data.fingerprint(rule.tickers, args.data))
+        text = report(
+            rule.title, rule.setting_name, result, data.fingerprint(rule.tickers, args.data)
+        )
         (args.results / f"{rule.name}.md").write_text(text)
         print(text)
     return 0

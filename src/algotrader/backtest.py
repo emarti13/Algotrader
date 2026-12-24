@@ -15,11 +15,12 @@ def simulate_many(
     cash_returns: np.ndarray,
     rebalance_rows: np.ndarray,
     weights: np.ndarray,
-    cost: float,
+    cost: float | np.ndarray,
 ) -> np.ndarray:
     """Daily account returns for many sets of holdings at once.
 
     asset_returns: days x assets. weights: runs x rebalances x assets, each summing to at most 1.
+    cost is a share of each trade's value, one number or one per asset.
     Whatever is not invested sits in cash. Returns runs x days. Day 0 is the first rebalance day.
     """
     runs, _, assets = weights.shape
@@ -29,7 +30,7 @@ def simulate_many(
     ends = np.append(rebalance_rows[1:], days - 1)
     for step, (row, end) in enumerate(zip(rebalance_rows, ends)):
         target = weights[:, step, :]
-        fee = cost * np.abs(target - held).sum(axis=1)
+        fee = (cost * np.abs(target - held)).sum(axis=1)
         result[:, row] = (1 + result[:, row]) * (1 - fee) - 1
 
         asset_growth = np.cumprod(1 + asset_returns[row + 1 : end + 1], axis=0)
