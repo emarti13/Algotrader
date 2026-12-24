@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 import pandas as pd
 import pytest
 
@@ -105,3 +107,19 @@ def test_bitcoin_keeps_only_us_trading_days(tmp_path):
     frames = data.load(["SPY", "BTCUSD"], tmp_path)
     assert frames["BTCUSD"].index.isin(frames["SPY"].index).all()
     assert len(frames["BTCUSD"]) == 3
+
+
+def test_bitcoin_download_asks_until_nothing_is_new(tmp_path):
+    every_day = [f"2020-01-0{n}T00:00:00+00:00" for n in range(1, 8)]
+
+    class Session:
+        def get(self, url, params, headers, timeout):
+            later = [day for day in every_day if day[:10] >= params["startDate"]]
+            answer = [{"priceData": [{"date": day, "close": 7000.0} for day in later[:3]]}]
+            return SimpleNamespace(
+                status_code=200, raise_for_status=lambda: None, json=lambda: answer
+            )
+
+    data.download(["BTCUSD"], tmp_path, token="x", session=Session())
+    saved = pd.read_csv(tmp_path / "BTCUSD.csv")
+    assert saved["date"].tolist() == [day[:10] for day in every_day]

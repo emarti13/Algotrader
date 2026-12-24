@@ -51,3 +51,7 @@ commit an API key.
 - Moves over 25% in a day stop the backtest until you have reviewed them. Three were confirmed as real
   market events and accepted for `trend-wide`: USO on March 9 and April 21, 2020 (oil crash) and SLV
   on January 30, 2026 (silver crash). Pass `--accept-data-problems` to run it.
+- Bitcoin's early prices are rougher. Before 2019 Tiingo dates them a day later than Yahoo and
+  Coinbase do, which delays a trade by a day but cannot reveal a future price. From late 2014 its
+  prices otherwise agree with both. Its moves over 25% match known crashes and rallies, or fall in
+  2011, before the test starts. The three missing days in January 2015 are the Bitstamp hack.

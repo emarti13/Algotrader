@@ -43,24 +43,44 @@ def download(tickers, data_dir: Path, token: str | None = None, session=None) ->
         raise DataError("Set TIINGO_API_KEY to your Tiingo API token.")
     for ticker in tickers:
         if ticker == BITCOIN:
-            url, params = CRYPTO_URL, {"tickers": ticker.lower(), "resampleFreq": "1day"}
+            rows = _bitcoin_rows(session, token)
         else:
-            url, params = URL.format(ticker=ticker), {"format": "json"}
-        response = session.get(
-            url,
-            params={"startDate": START, **params},
-            headers={"Authorization": f"Token {token}"},
-            timeout=60,
-        )
-        if response.status_code in (401, 403):
-            raise DataError("Tiingo refused the API token. Check it at tiingo.com.")
-        response.raise_for_status()
-        rows = _bitcoin_rows(response) if ticker == BITCOIN else response.json()
+            url, params = URL.format(ticker=ticker), {"startDate": START, "format": "json"}
+            rows = _get(session, token, url, params)
         if not rows:
             raise DataError(f"{ticker}: Tiingo returned no prices")
         frame = pd.DataFrame(rows)
         frame["date"] = pd.to_datetime(frame["date"], utc=True).dt.strftime("%Y-%m-%d")
         frame.set_index("date")[COLUMNS].to_csv(data_dir / f"{ticker}.csv")
+
+
+def _get(session: requests.Session, token: str, url: str, params: dict) -> list[dict]:
+    headers = {"Authorization": f"Token {token}"}
+    response = session.get(url, params=params, headers=headers, timeout=60)
+    if response.status_code in (401, 403):
+        raise DataError("Tiingo refused the API token. Check it at tiingo.com.")
+    response.raise_for_status()
+    return response.json()
+
+
+def _bitcoin_rows(session: requests.Session, token: str) -> list[dict]:
+    """Bitcoin prices in the same form as the ETFs, without dividends or splits.
+
+    Tiingo limits the days in one answer, so ask again from the last day until nothing is new.
+    """
+    params = {"tickers": BITCOIN.lower(), "resampleFreq": "1day", "startDate": START}
+    days = {}
+    while True:
+        found = _get(session, token, CRYPTO_URL, params)
+        page = {day["date"][:10]: day["close"] for day in found[0]["priceData"]} if found else {}
+        if not page.keys() - days.keys():
+            break
+        days |= page
+        params["startDate"] = max(days)
+    return [
+        {"date": day, "close": close, "adjClose": close, "divCash": 0.0, "splitFactor": 1.0}
+        for day, close in sorted(days.items())
+    ]
 
 
 def load(tickers, data_dir: Path) -> dict[str, pd.DataFrame]:
@@ -134,17 +154,6 @@ def find_problems(frames: dict[str, pd.DataFrame], calendar: str = "SPY") -> lis
     return problems
 
 
-def _bitcoin_rows(response: requests.Response) -> list[dict]:
-    """Bitcoin prices in the same form as the ETFs, without dividends or splits."""
-    found = response.json()
-    days = found[0]["priceData"] if found else []
-    return [
-        {"date": day["date"], "close": day["close"], "adjClose": day["close"]}
-        | {"divCash": 0.0, "splitFactor": 1.0}
-        for day in days
-    ]
-
-
 def tbill_value(rates: pd.Series, days: pd.DatetimeIndex) -> pd.Series:
     """Value of money rolled in 3-month Treasury bills at each day's quoted discount rate."""
     price = 1 - rates.reindex(days, method="ffill") / 100 * 91 / 360
@@ -156,6 +165,9 @@ def tbill_value(rates: pd.Series, days: pd.DatetimeIndex) -> pd.Series:
 def adjusted_closes(frames: dict[str, pd.DataFrame]) -> pd.DataFrame:
     closes = {t: frame["adjClose"] for t, frame in frames.items() if t != TBILL}
     prices = pd.DataFrame(closes)
+    if BITCOIN in prices:
+        # Early exchanges were sometimes closed, once for three days in January 2015 after a hack.
+        prices[BITCOIN] = prices[BITCOIN].ffill(limit=3)
     if TBILL in frames:
         prices[TBILL] = tbill_value(frames[TBILL]["rate"], prices.index)
     return prices
