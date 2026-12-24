@@ -6,7 +6,7 @@ places no trades.
 | Rule | What it holds | Result |
 | --- | --- | --- |
 | `trend` | 20% in each ETF whose month-end price is above its 10-month average, the rest in cash | [Failed](results/trend.md) |
-| `strongest` | A third in each of the three ETFs with the best 12-month return, or cash in place of any that lost money | Not run yet |
+| `strongest` | A third in each of the three ETFs with the best 12-month return, or cash in place of any that lost money | [Failed](results/strongest.md) |
 
 ## Run it
 
