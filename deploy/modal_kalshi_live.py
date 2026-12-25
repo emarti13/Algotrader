@@ -2,7 +2,7 @@
 
 modal run deploy/modal_kalshi_live.py::check      three-minute trial, saves nothing
 modal deploy deploy/modal_kalshi_live.py          start recording
-modal run deploy/modal_kalshi_live.py::status     how complete the last day is
+modal run deploy/modal_kalshi_live.py::status     how complete the last hour is
 modal volume put algotrader-kalshi-live /dev/null OFF    switch off within five minutes
 modal volume rm algotrader-kalshi-live OFF               switch on again
 
@@ -52,6 +52,7 @@ def _login():
     secrets=[secret],
     timeout=SHIFT + 900,
     retries=modal.Retries(max_retries=10, initial_delay=5.0),
+    cpu=0.25,  # about 2,000 messages a second
     memory=512,
     **options,
 )
@@ -90,7 +91,7 @@ def check(seconds: int = 180):
 
 
 @app.function(timeout=1800, memory=2048, **options)
-def status(hours: float = 24):
+def status(hours: float = 1):
     from algotrader import kalshi_live
 
     since = time.time() - hours * 3600
