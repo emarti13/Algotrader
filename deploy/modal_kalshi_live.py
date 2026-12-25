@@ -6,7 +6,8 @@ modal run deploy/modal_kalshi_live.py::status     how complete the last day is
 modal volume put algotrader-kalshi-live /dev/null OFF    switch off within five minutes
 modal volume rm algotrader-kalshi-live OFF               switch on again
 
-Needs a Modal secret named `kalshi` with KALSHI_KEY_ID and KALSHI_PRIVATE_KEY, from a read-only key.
+Needs a Modal secret named `kalshi` with KALSHI_KEY_ID and KALSHI_PRIVATE_KEY. The owner chose on
+December 25, 2026 to use a key with full access. Recording needs only a read-only one.
 Kalshi's API agreement allows keeping its data only to support your own trading there, so the
 recording stays in the Modal volume and never enters this repository.
 """
@@ -42,7 +43,7 @@ def _login():
 
     key_id = os.environ["KALSHI_KEY_ID"].strip()
     key = kalshi_live.load_key(os.environ["KALSHI_PRIVATE_KEY"])
-    kalshi_live.require_read_only(key_id, key)
+    kalshi_live.check_key(key_id, key, accept_full_access=True)
     return key_id, key
 
 

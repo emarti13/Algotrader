@@ -72,7 +72,8 @@ its data to supporting your own trading there, so prices stay in a Modal volume.
 ## Live Kalshi recording
 
 `algotrader/kalshi_live.py` records the live order book, trades and settlement index of Kalshi's
-15-minute Bitcoin contracts for four weeks. It never places an order and refuses a key that could.
+15-minute Bitcoin contracts for four weeks. It has no code that
+places orders.
 [The plan](results/kalshi-live-plan.md) fixed the rule and pass marks before any data arrived.
 `deploy/modal_kalshi_live.py` has the commands and the off switch.
 

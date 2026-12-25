@@ -47,7 +47,7 @@ def test_signatures_match_the_public_key():
     "scopes, safe",
     [(["read"], True), (["read", "write"], False), (["read", "write::trade"], False), ([], False)],
 )
-def test_only_a_read_only_key_is_accepted(monkeypatch, scopes, safe):
+def test_a_key_that_can_trade_needs_acceptance(monkeypatch, scopes, safe):
     class Reply:
         def raise_for_status(self): ...
 
@@ -58,10 +58,12 @@ def test_only_a_read_only_key_is_accepted(monkeypatch, scopes, safe):
     monkeypatch.setattr(live.requests, "get", lambda *a, **k: Reply())
     key = ed25519.Ed25519PrivateKey.generate()
     if safe:
-        live.require_read_only("mine", key)
+        live.check_key("mine", key)
     else:
         with pytest.raises(live.UnsafeKey):
-            live.require_read_only("mine", key)
+            live.check_key("mine", key)
+        if scopes:
+            live.check_key("mine", key, accept_full_access=True)
 
 
 def snapshot(seq, yes, no, ticker="A"):

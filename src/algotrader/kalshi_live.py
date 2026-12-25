@@ -1,7 +1,7 @@
 """Record Kalshi's live 15-minute Bitcoin contracts: order book, trades and the settlement index.
 
-This only listens. The key it uses must be read-only, and it refuses to start with one that can
-trade or move money. Every message is kept as Kalshi sent it, with the time it arrived.
+This only listens: it has no code that places orders. It refuses a key that can trade or move money
+unless the caller accepts one. Every message is kept as Kalshi sent it, with the time it arrived.
 """
 
 import asyncio
@@ -67,14 +67,15 @@ def headers(key_id: str, key, path: str, now_ms: int | None = None) -> dict[str,
     }
 
 
-def require_read_only(key_id: str, key) -> None:
+def check_key(key_id: str, key, accept_full_access: bool = False) -> None:
     path = "/trade-api/v2/api_keys"
     reply = requests.get(API + path, headers=headers(key_id, key, path), timeout=30)
     reply.raise_for_status()
     scopes = [k["scopes"] for k in reply.json()["api_keys"] if k["api_key_id"] == key_id]
     if len(scopes) != 1 or not scopes[0]:
         raise UnsafeKey("Kalshi did not say what this key may do")
-    if any(scope.split("::")[0] != "read" for scope in scopes[0]):
+    reads_only = all(scope.split("::")[0] == "read" for scope in scopes[0])
+    if not reads_only and not accept_full_access:
         raise UnsafeKey("This key can trade or move money. Make a read-only key instead")
 
 
