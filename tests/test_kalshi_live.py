@@ -108,7 +108,7 @@ def test_records_reconnects_after_a_gap_and_follows_new_contracts(monkeypatch, t
                 sid = {"orderbook_delta": 1, "trade": 2}.get(channel, 3)
                 msg = {"channel": channel, "sid": sid}
                 await socket.send(json.dumps({"type": "subscribed", "msg": msg}))
-        await socket.send(json.dumps(snapshot(1, [["0.4", "5"]], [["0.5", "5"]])))
+        await socket.send(json.dumps(snapshot(1, [["0.4", "5"]], [["0.5", "5"]])) + "\n")
         await socket.send(json.dumps(delta(3 if len(connections) == 1 else 2, "yes", "0.41", "1")))
         async for raw in socket:
             commands.append(json.loads(raw))

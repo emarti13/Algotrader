@@ -162,7 +162,8 @@ def note(event: str, **more) -> str:
 
 
 def wrap(raw: str) -> str:
-    return f'{{"at":{time.time_ns()},"m":{raw}}}'
+    # Kalshi ends messages with a line break. JSON text never holds a bare one, so none is lost.
+    return f'{{"at":{time.time_ns()},"m":{raw.replace(chr(10), "")}}}'
 
 
 async def _follow(socket, sids: dict[str, int], known: set[str]) -> None:
