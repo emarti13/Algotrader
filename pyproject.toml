@@ -7,7 +7,13 @@ name = "algotrader"
 version = "0.1.0"
 description = "Backtest of a monthly trend-following rule on five ETFs"
 requires-python = ">=3.11"
-dependencies = ["numpy>=1.26", "pandas>=2.1", "requests>=2.31"]
+dependencies = [
+    "cryptography>=42",
+    "numpy>=1.26",
+    "pandas>=2.1",
+    "requests>=2.31",
+    "websockets>=14",
+]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.5"]
