@@ -149,3 +149,14 @@ def test_files_are_complete_when_published(tmp_path):
     assert seen == [1, 2]
     rows = [row for path in sorted(tmp_path.rglob("*.gz")) for row in live.read(path)]
     assert [("event" in r) for r in rows] == [True, False, True]
+
+
+def test_a_second_recorder_stands_down_only_within_the_same_shift():
+    shift, now = 21600, 21600 * 10 + 5000
+    beat = {"id": "other", "started": now - 1000, "at": now - 100}
+    assert live.taken(beat, "me", now, shift)
+    assert not live.taken(beat, "other", now, shift)  # its own restart
+    assert not live.taken({**beat, "at": now - 900}, "me", now, shift)  # it went quiet
+    assert not live.taken({**beat, "started": now - 9000}, "me", now, shift)  # last shift's
+    assert not live.taken(None, "me", now, shift)
+    assert not live.fresh(None, now)

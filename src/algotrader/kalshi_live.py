@@ -260,6 +260,20 @@ async def record(
         writer.finish(writer.detach())
 
 
+# --- who is recording ---------------------------------------------------------------------------
+
+STALE = 420  # seconds: a recorder signs in at its start and with every file, so about every 300
+
+
+def fresh(beat: dict | None, now: float) -> bool:
+    return beat is not None and now - beat["at"] < STALE
+
+
+def taken(beat: dict | None, me: str, now: float, shift: int) -> bool:
+    """Is another recorder already covering the current shift? One from the last shift may overlap."""
+    return fresh(beat, now) and beat["id"] != me and beat["started"] // shift == now // shift
+
+
 # --- reading back -------------------------------------------------------------------------------
 
 

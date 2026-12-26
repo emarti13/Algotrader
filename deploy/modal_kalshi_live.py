@@ -38,6 +38,15 @@ secret = modal.Secret.from_name("kalshi", required_keys=["KALSHI_KEY_ID", "KALSH
 options = {"volumes": {str(DATA): volume}, "restrict_modal_access": True}
 
 
+def _beat() -> dict | None:
+    path = DATA / "beat.json"
+    return json.loads(path.read_text()) if path.exists() else None
+
+
+def _finish() -> float:
+    return int((DATA / "started.txt").read_text()) + DAYS * 86400
+
+
 def _login():
     from algotrader import kalshi_live
 
@@ -63,20 +72,43 @@ def record():
     if not started.exists():
         started.write_text(str(int(time.time())))
         volume.commit()
-    finish = int(started.read_text()) + DAYS * 86400
-    until = min((time.time() // SHIFT + 1) * SHIFT + OVERLAP, finish)
+    me, now = modal.current_function_call_id(), time.time()
+    if kalshi_live.taken(_beat(), me, now, SHIFT):
+        print("another recorder is already running")
+        return
+    until = min((now // SHIFT + 1) * SHIFT + OVERLAP, _finish())
 
     switch = DATA / "OFF"
     off = switch.exists()
 
+    def sign_in() -> None:
+        beat = {"id": me, "started": now, "at": time.time()}
+        (DATA / "beat.json").write_text(json.dumps(beat))
+        volume.commit()
+
     def publish() -> None:
         nonlocal off
-        volume.commit()
+        sign_in()
         volume.reload()
         off = switch.exists()
 
     key_id, key = _login()
+    sign_in()
     asyncio.run(kalshi_live.record(key_id, key, DATA / "raw", until, publish, lambda: off))
+
+
+# Modal can stop a recorder at any time and once took 98 minutes to restart one. It needs Modal access
+# to start a recorder, so it gets no Kalshi key.
+@app.function(schedule=modal.Cron("*/5 * * * *"), volumes={str(DATA): volume}, timeout=60)
+def watch():
+    from algotrader import kalshi_live
+
+    now = time.time()
+    if now % SHIFT < 120 or (DATA / "OFF").exists() or now > _finish():
+        return  # a new shift starts by itself
+    if not kalshi_live.fresh(_beat(), now):
+        print("nobody is recording, starting one")
+        record.spawn()
 
 
 @app.function(secrets=[secret], timeout=400, memory=512, restrict_modal_access=True)
