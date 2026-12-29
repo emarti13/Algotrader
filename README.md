@@ -67,9 +67,10 @@ commit an API key.
 The `combined` rule failed its backtest. It is paper traded as an exception, to collect results on
 prices nobody has seen. This does not count as a pass and does not open the way to real money.
 
-- `algotrader/paper.py` runs every trading morning and tries again up to twice if it fails. It takes its targets from the backtest's own code
-  and prices up to the day before, then sends ETF orders for that day's closing auction. Bitcoin
-  trades at once.
+- `algotrader/paper.py` fetches prices every trading morning and trades about 20 minutes before the
+  close. It takes its targets from the backtest's own code and prices up to the day before.
+- It sends ordinary market orders, then checks that they filled. Alpaca's paper accounts let most
+  closing-auction orders expire, which happened on December 28, 2026.
 - The paper address is fixed in the code. No setting reaches a real-money account.
 - It stops before sending any order if prices are late, a new data problem appears, the targets add
   up to more than the account, or the account holds something it did not buy.

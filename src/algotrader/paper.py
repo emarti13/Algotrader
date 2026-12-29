@@ -1,7 +1,8 @@
 """Trade the combined account on Alpaca's paper account, which uses pretend money.
 
-Runs once every trading morning. Targets come from the same code as the backtest and use prices up
-to the day before. ETF orders fill in that day's closing auction and Bitcoin orders fill at once.
+Morning runs fetch prices. A run shortly before the close trades, with ordinary market orders:
+Alpaca's paper accounts let most closing-auction orders expire unfilled. Targets come from the same
+code as the backtest and use prices up to the day before.
 Anything unexpected raises an error before an order is sent, and the next run tries again.
 """
 
@@ -9,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -26,7 +28,11 @@ from .strategy import RULES
 PAPER_URL = "https://paper-api.alpaca.markets/v2"
 BITCOIN_ORDER_NAME = "BTC/USD"
 NEW_YORK = ZoneInfo("America/New_York")
-CLOSE_MARGIN = timedelta(minutes=15)  # closing-auction orders are refused in the last ten minutes
+# Trading starts and stops this long before the close.
+WINDOW_OPENS = timedelta(minutes=30)
+WINDOW_ENDS = timedelta(minutes=3)
+FILL_CHECKS = 12
+SECONDS_BETWEEN_CHECKS = 5
 MIN_TRADE = 25.0  # dollars
 OFF_SWITCH = "OFF"
 
@@ -107,7 +113,7 @@ class Alpaca:
                 "qty": f"{order.quantity:.4f}" if bitcoin else str(int(order.quantity)),
                 "side": order.side,
                 "type": "market",
-                "time_in_force": "gtc" if bitcoin else "cls",
+                "time_in_force": "gtc" if bitcoin else "day",
                 "client_order_id": order.client_id(day),
             },
         )
@@ -118,7 +124,7 @@ def plan_orders(
 ) -> list[Order]:
     """Trades that move the account to its targets, sales first.
 
-    The closing auction takes whole shares only. Bitcoin trades in steps of 0.0001.
+    ETFs trade in whole shares. Bitcoin trades in steps of 0.0001.
     """
     if (weights < 0).any() or weights.sum() > 1 + 1e-9:
         raise PaperError("Targets must be zero or more and add up to at most the whole account")
@@ -186,8 +192,9 @@ def run_day(broker: Alpaca, state: Path, get_prices, now: datetime, dry_run: boo
     if not calendar or calendar[-1]["date"] != day:
         return {"day": day, "status": "market closed today"}
     hour, minute = map(int, calendar[-1]["close"].split(":"))
-    if now > now.replace(hour=hour, minute=minute, second=0) - CLOSE_MARGIN:
-        raise PaperError("Too late for today's closing auction")
+    close = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+    if now > close - WINDOW_ENDS:
+        return {"day": day, "status": "too late to trade today"}
 
     account = broker.account()
     if account["status"] != "ACTIVE" or account["trading_blocked"] or account["account_blocked"]:
@@ -210,6 +217,9 @@ def run_day(broker: Alpaca, state: Path, get_prices, now: datetime, dry_run: boo
     }
     if dry_run:
         return record
+    if now < close - WINDOW_OPENS:
+        # Everything up to here has been checked, and the prices are saved for the trading run.
+        return record | {"status": "ready, waiting for the close"}
 
     midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
     sent = {order["client_order_id"] for order in broker.orders_since(midnight.isoformat())}
@@ -224,9 +234,25 @@ def run_day(broker: Alpaca, state: Path, get_prices, now: datetime, dry_run: boo
     if refused:
         # The day is not marked done, so the next run tries only the orders that are missing.
         raise PaperError("Orders not accepted: " + "; ".join(refused))
+    record["not_filled"] = _wait_for_fills(broker, {o.client_id(day) for o in orders}, midnight)
     state.mkdir(parents=True, exist_ok=True)
     log.write_text(json.dumps(record, indent=1))
     return record
+
+
+def _wait_for_fills(broker: Alpaca, names: set[str], since: datetime) -> list[str]:
+    """Orders that are still not completely filled after a minute. The next day's run makes up for
+    them, because it compares the targets with what the account really holds."""
+    waiting = names
+    for check in range(FILL_CHECKS):
+        if check:
+            time.sleep(SECONDS_BETWEEN_CHECKS)
+        orders = broker.orders_since(since.isoformat())
+        filled = {o["client_order_id"] for o in orders if o["status"] == "filled"}
+        waiting = names - filled
+        if not waiting:
+            break
+    return sorted(waiting)
 
 
 def run_from_environment(state: Path, folder: Path, dry_run: bool = False) -> dict:

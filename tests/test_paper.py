@@ -12,7 +12,7 @@ from algotrader.paper import NEW_YORK, Alpaca, Order, PaperError, plan_orders, r
 from algotrader.strategy import RULES
 
 DAY = "2013-01-02"
-MORNING = datetime(2013, 1, 2, 10, 17, tzinfo=NEW_YORK)
+BEFORE_CLOSE = datetime(2013, 1, 2, 15, 40, tzinfo=NEW_YORK)
 
 
 class PretendBroker:
@@ -22,6 +22,7 @@ class PretendBroker:
         self.held, self.close, self.days, self.refuse = held or {}, close, days, set(refuse)
         self.orders = {}
         self.blocked = False
+        self.unfilled = set()
 
     def account(self):
         return {
@@ -38,7 +39,13 @@ class PretendBroker:
         return [{"date": day, "close": self.close} for day in self.days]
 
     def orders_since(self, start):
-        return [{"client_order_id": name} for name in self.orders]
+        return [
+            {
+                "client_order_id": name,
+                "status": "expired" if order.ticker in self.unfilled else "filled",
+            }
+            for name, order in self.orders.items()
+        ]
 
     def submit(self, order, day):
         name = order.client_id(day)
@@ -50,7 +57,7 @@ class PretendBroker:
 
 @pytest.fixture
 def run(prices, tmp_path):
-    def go(broker, now=MORNING, **options):
+    def go(broker, now=BEFORE_CLOSE, **options):
         return run_day(broker, tmp_path, lambda expected: prices, now, **options)
 
     return go
@@ -126,11 +133,13 @@ def test_nothing_is_sent_when_it_should_not_be(run, tmp_path):
     broker = PretendBroker()
     assert run(broker, dry_run=True)["orders"]
     assert run(PretendBroker(days=("2012-12-31",)))["status"] == "market closed today"
-    with pytest.raises(PaperError, match="Too late"):
-        run(broker, now=MORNING.replace(hour=15, minute=50))
-    with pytest.raises(PaperError, match="Too late"):
-        broker.close = "10:30"
-        run(broker)
+    # In the morning everything is checked, but only the run before the close trades.
+    morning = BEFORE_CLOSE.replace(hour=10)
+    assert run(broker, now=morning)["status"] == "ready, waiting for the close"
+    late = BEFORE_CLOSE.replace(minute=58)
+    assert run(broker, now=late)["status"] == "too late to trade today"
+    broker.close = "13:00"
+    assert run(broker)["status"] == "too late to trade today"
     broker.close, broker.blocked = "16:00", True
     with pytest.raises(PaperError, match="blocked"):
         run(broker)
@@ -174,7 +183,7 @@ def test_alpaca_requests():
     assert broker.positions() == {BITCOIN: 0.5}
     assert all(url.startswith("https://paper-api.alpaca.markets/v2/") for _, url, _ in calls)
     spy, bitcoin = calls[0][2]["json"], calls[1][2]["json"]
-    assert (spy["qty"], spy["time_in_force"], spy["symbol"]) == ("83", "cls", "SPY")
+    assert (spy["qty"], spy["time_in_force"], spy["symbol"]) == ("83", "day", "SPY")
     assert (bitcoin["qty"], bitcoin["time_in_force"], bitcoin["symbol"]) == (
         "0.1111",
         "gtc",
@@ -201,3 +210,16 @@ def test_a_retry_downloads_only_late_prices(tmp_path, monkeypatch):
     with pytest.raises(PaperError, match="stop here"):
         paper.latest_prices(tmp_path, "x", "2012-12-31")
     assert "SPY" not in asked and {"EFA", "IEF", "TBILL"} <= set(asked)
+
+
+def test_a_short_day_trades_before_its_early_close(run):
+    broker = PretendBroker(close="13:00")
+    assert run(broker, now=BEFORE_CLOSE.replace(hour=12))["status"] == "done"
+    assert broker.orders
+
+
+def test_unfilled_orders_are_reported(run, monkeypatch):
+    monkeypatch.setattr(paper, "SECONDS_BETWEEN_CHECKS", 0)
+    broker = PretendBroker()
+    broker.unfilled = {"SPY"}
+    assert run(broker)["not_filled"] == [f"algotrader-{DAY}-SPY"]

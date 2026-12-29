@@ -38,10 +38,17 @@ def _run(dry_run: bool) -> None:
     print(run_from_environment(STATE, STATE / "prices", dry_run))
 
 
-# Later runs only do what the earlier ones could not, such as after an hourly download limit.
-# max_containers stops two from overlapping.
+# Fetches prices and checks that today can trade. Later tries help after an hourly download limit.
+@app.function(schedule=modal.Cron("17 10-12 * * 1-5", timezone="America/New_York"), **options)
+def prepare():
+    _run(dry_run=False)
+
+
+# Trades before the close at 4 PM, or at 1 PM on short days. The bot ignores a run at any other
+# time, and the second run of each pair only does what the first could not. max_containers stops
+# two from overlapping.
 @app.function(
-    schedule=modal.Cron("17 10-12 * * 1-5", timezone="America/New_York"),
+    schedule=modal.Cron("40,50 12,15 * * 1-5", timezone="America/New_York"),
     max_containers=1,
     **options,
 )
