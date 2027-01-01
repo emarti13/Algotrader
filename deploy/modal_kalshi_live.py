@@ -39,6 +39,7 @@ options = {"volumes": {str(DATA): volume}, "restrict_modal_access": True}
 
 
 def _beat() -> dict | None:
+    volume.reload()  # a container that is used again would otherwise see an old copy
     path = DATA / "beat.json"
     return json.loads(path.read_text()) if path.exists() else None
 
@@ -63,6 +64,7 @@ def _login():
     retries=modal.Retries(max_retries=10, initial_delay=5.0),
     cpu=0.25,  # about 2,000 messages a second
     memory=512,
+    max_containers=3,  # two overlap at a handover, so this only stops a fault from piling up cost
     **options,
 )
 def record():
