@@ -69,6 +69,14 @@ contracts better than their own prices do. It [failed](results/kalshi.md). It on
 cannot place an order. `deploy/modal_kalshi.py` has the commands. Kalshi's API agreement limits storing
 its data to supporting your own trading there, so prices stay in a Modal volume.
 
+## Live Kalshi recording
+
+`algotrader/kalshi_live.py` records the live order book, trades and settlement index of Kalshi's
+15-minute Bitcoin contracts for four weeks. It has no code that
+places orders.
+[The plan](results/kalshi-live-plan.md) fixed the rule and pass marks before any data arrived.
+`deploy/modal_kalshi_live.py` has the commands and the off switch.
+
 ## Paper trading
 
 The `combined` rule failed its backtest. It is paper traded as an exception, to collect results on
